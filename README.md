@@ -16,6 +16,7 @@ A cleaner, more informative terminal UI for the [Pi](https://pi.dev) coding agen
 - **Thinking peek** — live 1- or 2-line preview of hidden reasoning while the model is thinking
 - **Compact & minimal tool views** — scannable call summaries with syntax-highlighted edit/write previews, an optional minimal mode that folds intermediate activity into one-line summaries between replies, and optional support for extension and MCP tools
 - **Fullscreen Copy buttons** — one-click `[Copy]` for code blocks, user messages, and input drafts
+- **Niri keep awake (opt-in)** — on Linux under Niri with a user D-Bus session, uses Python 3 and the existing `libsystemd` to suppress automatic idle lock and screen blanking while the agent works
 - **Interactive settings** — configure everything live in English or Simplified Chinese with `/open-tui`
 
 ## Quick start
@@ -65,10 +66,13 @@ Settings are saved to `open-tui.json` in Pi's agent directory (`~/.pi/agent` by 
 | Copy buttons (fullscreen) | General → Messages & tools | On (fullscreen only) |
 | Tool style | General → Messages & tools | Native |
 | Embed footer in border | General → Footer | Off |
+| Keep awake (Niri) | General → Desktop | Off |
 | Icons & cursor style | Appearance | Auto icons, block cursor |
 | Footer fields & run stats | Footer / Run stats | Individually toggleable |
 
 Switching **Tool style** to **Compact** or **Minimal** reveals **Extension & MCP tools** underneath it; switching back to **Native** hides the child toggle without forgetting its saved value. For the full JSON schema, defaults, and tool exclusions, see the [configuration reference](./docs/configuration.md#english).
+
+In Herdr on Linux, Open TUI corrects inline image proportions by default. See [Herdr image geometry](./docs/configuration.md#herdr-image-geometry) for the `/image-geometry` diagnostic and the JSON opt-out.
 
 ## Features
 
@@ -155,6 +159,12 @@ In fullscreen mode (`tuiMode: "fullscreen"`), completed code blocks get a rounde
 - **Input drafts** — Any nonempty draft in a compatible editor also gets a `[Copy]` button in an open gap along the bottom border (falling back to the top border if needed). It copies the full draft—including expanded folded pastes—without moving your cursor or stealing focus, and hides automatically when the border doesn't have enough room.
 
 Toggle this feature under **General → Messages & tools → Copy buttons (fullscreen)**. Width thresholds and renderer details are covered in [copy-button behavior](./docs/implementation.md#copy-button-behavior).
+
+### Keep awake (Niri)
+
+**Keep awake (Niri)** is an independent opt-in under **General → Desktop** (off by default). It works even when **Enable Open TUI** is off, because it does not depend on the Open TUI appearance. It is available only to Linux Pi processes running under Niri with a user D-Bus session, and relies on Python 3 and the system's existing `libsystemd` installation.
+
+While the agent is working, it suppresses Niri's automatic idle lock and screen blanking over the user D-Bus session, and releases the hold on final settlement or shutdown. It never writes footer status. If the helper fails (for example, Python 3 or `libsystemd` is unavailable), the agent can still run and a warning appears when a UI is available. The feature does not change desktop settings.
 
 ## Documentation
 

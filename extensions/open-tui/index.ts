@@ -7,6 +7,8 @@ import { createFooterSegments } from "./footer-segments.ts";
 import { installHeader } from "./header.ts";
 import { emptyGitStatus } from "./git.ts";
 import { GitStatusRefresher } from "./git-refresh.ts";
+import { installHerdrImageGeometry, registerImageGeometryCommand } from "./image-geometry.ts";
+import { installKeepAwake } from "./keep-awake/index.ts";
 import { readRuntimeInfo } from "./runtime.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
 import { registerSettingsCommand } from "./settings-command.ts";
@@ -52,6 +54,7 @@ export default function (pi: ExtensionAPI) {
 	let workingTimer: ReturnType<typeof setInterval> | undefined;
 	let cleanupHeader: (() => void) | undefined;
 	let cleanupFooter: (() => void) | undefined;
+	let cleanupImageGeometry: (() => void) | undefined;
 	let editor: ReturnType<typeof installEditor> | undefined;
 	let copyButtons: ReturnType<typeof installCopyButtons> | undefined;
 	let toolGrouping: ToolGroupingHandle | undefined;
@@ -161,6 +164,9 @@ export default function (pi: ExtensionAPI) {
 				isAgentWorking: () => state.workingSince !== undefined,
 				getToolsExpanded: () => lastCtx?.ui.getToolsExpanded() ?? false,
 			});
+			if (config.herdrImageGeometry) {
+				cleanupImageGeometry = installHerdrImageGeometry(ctx.ui, editor.getTui);
+			}
 			active = true;
 			if (requestFooterRender) footerSegments.activate();
 		}
@@ -170,6 +176,8 @@ export default function (pi: ExtensionAPI) {
 		if (!isTuiContext(ctx)) return;
 		gitRefresher.reset();
 		if (active) {
+			cleanupImageGeometry?.();
+			cleanupImageGeometry = undefined;
 			cleanupHeader?.();
 			cleanupFooter?.();
 			toolGrouping?.cleanup();
@@ -260,6 +268,9 @@ export default function (pi: ExtensionAPI) {
 
 		refreshInteractiveState(ctx, true);
 	});
+
+	// Register after the config-loading hook so startup and reload use the saved option.
+	const syncKeepAwake = installKeepAwake(pi, () => config);
 
 	pi.on("session_shutdown", async (_event, ctx) => {
 		sessionLifecycle.shutdown();
@@ -434,6 +445,7 @@ export default function (pi: ExtensionAPI) {
 	);
 
 	pi.registerMarkdownTransformer(markCopyScope);
+	registerImageGeometryCommand(pi);
 
 	registerSettingsCommand(pi, {
 		getConfig: () => config,
@@ -461,7 +473,9 @@ export default function (pi: ExtensionAPI) {
 					? `open-tui 设置本次生效，但未保存到磁盘。${reason}`
 					: `open-tui settings apply for this session but could not be saved. ${reason}`, "warning");
 			}
+			const keepAwakeChanged = config.keepAwake !== newConfig.keepAwake;
 			config = newConfig;
+			if (keepAwakeChanged && lastCtx) void syncKeepAwake(lastCtx);
 			if (newConfig.thinkingPeek.lines === 0 || !newConfig.enabled) {
 				resetPeek();
 				clearPeekLabel(lastCtx);

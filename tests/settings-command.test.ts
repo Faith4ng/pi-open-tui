@@ -323,6 +323,37 @@ test("configures inline footer from General settings", async () => {
 	assert.equal(settings.getConfig().inlineFooter, true);
 });
 
+test("toggles Niri keep awake from General settings and preserves it in saved config", async (t) => {
+	const agentDir = temporaryDirectory(t, "open-tui-keep-awake-");
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	const settings = await openSettings();
+	assert.equal(settings.getConfig().keepAwake, false);
+	// Headers are skipped: Enable Open TUI → Custom header → Settings language → Thinking peek → Copy buttons → Tool style → Embed footer in border → Keep awake (Niri).
+	settings.press("\x1b[B", 7);
+	assert.match(selectedLine(settings.component), /Keep awake \(Niri\).*Off/);
+	settings.component.handleInput(" ");
+	assert.deepEqual(settings.getConfig(), { ...DEFAULT_CONFIG, keepAwake: true });
+	assert.match(selectedLine(settings.component), /Keep awake \(Niri\).*On/);
+	assert.equal(saveConfig(settings.getConfig()), true);
+	assert.equal(JSON.parse(readFileSync(join(agentDir, "open-tui.json"), "utf8")).keepAwake, true);
+	assert.equal(loadConfig().keepAwake, true);
+
+	settings.component.handleInput(" ");
+	assert.deepEqual(settings.getConfig(), DEFAULT_CONFIG);
+	assert.equal(saveConfig(settings.getConfig()), true);
+	assert.equal(loadConfig().keepAwake, false);
+
+	const zhConfig = structuredClone(DEFAULT_CONFIG);
+	zhConfig.settingsLanguage = "zh";
+	const zhSettings = await openSettings(zhConfig);
+	zhSettings.press("\x1b[B", 7);
+	assert.match(selectedLine(zhSettings.component), /保持唤醒（Niri）.*关闭/);
+	zhSettings.component.handleInput("\r");
+	assert.equal(zhSettings.getConfig().keepAwake, true);
+	assert.match(selectedLine(zhSettings.component), /保持唤醒（Niri）.*开启/);
+});
+
 test("toggles copy buttons from General settings", async () => {
 	const settings = await openSettings();
 	assert.equal(settings.getConfig().copyButtons, true);
@@ -536,14 +567,16 @@ test("toggles the header without resetting a disabled slot and warns when persis
 	process.env.PI_CODING_AGENT_DIR = agentDir;
 	const path = join(agentDir, "open-tui.json");
 	writeFileSync(path, JSON.stringify({ ...DEFAULT_CONFIG, header: false }));
-	const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
+	const handlers = new Map<string, Array<(event: unknown, ctx: ExtensionContext) => unknown>>();
 	let command: ((args: string, ctx: ExtensionContext) => unknown) | undefined;
 	let settings: SettingsComponent | undefined;
 	const headers: unknown[] = [];
 	let editorFactory: unknown;
 	const notifications: Array<{ message: string; level: string }> = [];
 	const pi = {
-		on: (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => handlers.set(event, handler),
+		on(event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) {
+			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+		},
 		events: createEventBus(),
 		registerCommand: (_name: string, options: { handler: typeof command }) => (command = options.handler),
 		registerToolRenderer() {},
@@ -566,7 +599,9 @@ test("toggles the header without resetting a disabled slot and warns when persis
 		},
 	} as unknown as ExtensionContext;
 	openTui(pi);
-	await handlers.get("session_start")?.({ type: "session_start" }, ctx);
+	for (const handler of handlers.get("session_start") ?? []) {
+		await handler({ type: "session_start" }, ctx);
+	}
 	assert.deepEqual(headers, [], "a disabled header must not reset another extension's header");
 	void command?.("", ctx);
 	assert.ok(settings);
@@ -737,6 +772,42 @@ test("preserves long Footer labels' current values at narrow widths", async () =
 			settings.component.handleInput("\x1b[B");
 		}
 	}
+});
+
+test("defaults keep awake off and accepts only booleans", (t) => {
+	const agentDir = temporaryDirectory(t, "open-tui-keep-awake-config-");
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	const path = join(agentDir, "open-tui.json");
+	writeFileSync(path, "{}", "utf8");
+	assert.equal(DEFAULT_CONFIG.keepAwake, false);
+	assert.equal(loadConfig().keepAwake, false);
+
+	for (const keepAwake of ["true", "false", 1, 0, null, [], {}]) {
+		writeFileSync(path, JSON.stringify({ keepAwake }), "utf8");
+		assert.equal(loadConfig().keepAwake, false, `expected ${JSON.stringify(keepAwake)} to fall back to false`);
+	}
+
+	writeFileSync(path, JSON.stringify({ header: false, keepAwake: true }), "utf8");
+	const loaded = loadConfig();
+	assert.equal(loaded.keepAwake, true);
+	assert.equal(loaded.header, false);
+	writeFileSync(path, JSON.stringify({ keepAwake: false }), "utf8");
+	assert.equal(loadConfig().keepAwake, false);
+});
+
+test("defaults Herdr image geometry on unless explicitly disabled", (t) => {
+	const agentDir = temporaryDirectory(t, "open-tui-image-geometry-config-");
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	const path = join(agentDir, "open-tui.json");
+
+	writeFileSync(path, "{}", "utf8");
+	assert.equal(loadConfig().herdrImageGeometry, true);
+	writeFileSync(path, JSON.stringify({ herdrImageGeometry: "false" }), "utf8");
+	assert.equal(loadConfig().herdrImageGeometry, true);
+	writeFileSync(path, JSON.stringify({ herdrImageGeometry: false }), "utf8");
+	assert.equal(loadConfig().herdrImageGeometry, false);
 });
 
 test("normalizes invalid settings values", (t) => {

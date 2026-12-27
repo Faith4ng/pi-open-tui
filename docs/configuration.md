@@ -21,7 +21,7 @@ Run `/open-tui` to configure the extension interactively. Options are grouped in
 
 | Tab | Sections |
 | --- | --- |
-| General | Extension, Interface, Messages & tools, Footer |
+| General | Extension, Interface, Messages & tools, Footer, Desktop |
 | Appearance | Icons, Editor |
 | Footer | Basics, Git, Live status, Usage, Other |
 | Run stats | Enable run stats (standalone master switch), Metrics |
@@ -32,6 +32,7 @@ A few behaviors worth noting:
 
 - **Extension & MCP tools** only appears when **Tool style** is set to **Compact** or **Minimal**. Switching back to **Native** hides the row without resetting its saved value.
 - **Show beside model** only appears when **Extension statuses** is enabled. Turning off **Extension statuses** hides the child row without resetting its saved value.
+- **Keep awake (Niri)** is an independent opt-in and keeps working even when **Enable Open TUI** is off.
 - Toggling the master **Enable Open TUI** switch installs or removes the UI once you close the dialog.
 - Existing config files are forward-compatible and need no manual migration.
 
@@ -43,6 +44,8 @@ A few behaviors worth noting:
 | `header` | `true` | Replaces the top header; set to `false` to leave that slot to Pi or another extension |
 | `inlineFooter` | `false` | Moves the two main footer rows into a compatible editor's borders (extension status rows stay separate unless `footerSegments.extensionStatusesInMainRow` is enabled) |
 | `copyButtons` | `true` | Shows `[Copy]` buttons on code blocks, user messages, and nonempty input drafts in fullscreen mode |
+| `herdrImageGeometry` | `true` | Corrects inline image proportions in Herdr on Linux *(JSON-only)* |
+| `keepAwake` | `false` | Independent opt-in available only to Linux/Niri Pi processes with a user D-Bus session. Uses Python 3 and the existing `libsystemd` library to suppress automatic idle lock and screen blanking while the agent works; releases on final settlement or shutdown. Never writes footer status or changes desktop settings; failure warns in the UI without aborting the agent run |
 | `settingsLanguage` | `"en"` | `"en"` or `"zh"` — controls the `/open-tui` dialog language |
 | `cursorStyle` | `"block"` | `"block"`, `"bar"`, `"barBlink"`, `"underline"`, or `"underlineBlink"` (non-block styles require terminal cursor-shape support) |
 | `icons.mode` | `"auto"` | `"auto"`, `"nerd"`, `"unicode"`, or `"ascii"` — see [Icons](#icons) |
@@ -64,6 +67,18 @@ For example, the snippet below enables compact mode for all tools except `edit` 
 ```
 
 Switching between **Compact** and **Minimal** immediately regroups existing tool rows managed by Open TUI. Run `/reload` or start a new session to rebuild all rows, including those created in **Native** mode.
+
+### Keep awake (Niri)
+
+**Keep awake (Niri)** (`keepAwake`) is an independent opt-in under **General → Desktop**, disabled by default. It works even when **Enable Open TUI** (`enabled`) is `false`, because it does not depend on the Open TUI appearance.
+
+It applies only to Linux Pi processes running under Niri with a user D-Bus session, and uses Python 3 plus the system's existing `libsystemd` installation. While the agent is working, it suppresses Niri's automatic idle lock and screen blanking, then releases the hold on final settlement or shutdown. It never writes footer status. If the helper fails, the agent can still run and a warning appears when a UI is available. Desktop settings are unchanged.
+
+### Herdr image geometry
+
+On Linux, Open TUI uses the Herdr pane's actual terminal cell dimensions to render inline images with the right proportions. This is on by default when `enabled` is `true` and Pi is running interactively in Herdr with Kitty graphics. It probes the terminal asynchronously with `python3`. If Python or pixel geometry is unavailable, Pi's native handling remains in use. Image files and model inputs are unchanged.
+
+Run `/image-geometry` to compare Pi's cell size with the Linux PTY's. To opt out, set `"herdrImageGeometry": false` in `open-tui.json` and run `/reload`. Disable any standalone `image-aspect` extension before loading this built-in fix to avoid running both.
 
 ### Footer options
 
@@ -146,7 +161,7 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 
 | 分页 | 分组 |
 | --- | --- |
-| 常规 | 总开关、界面、消息与工具、底栏 |
+| 常规 | 总开关、界面、消息与工具、底栏、桌面 |
 | 外观 | 图标、输入框 |
 | 底栏 | 基础信息、Git、运行状态、用量、其他 |
 | 运行统计 | 启用运行统计（独立总开关）、统计项 |
@@ -157,6 +172,7 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 
 - **包含扩展与 MCP 工具**仅在**工具显示样式**设为**精简**或**极简**时显示；切回**原生**后会隐藏，但不会丢弃原有开关状态。
 - **显示在模型旁**仅在**其他扩展状态**开启时显示；关闭**其他扩展状态**后会隐藏该子项，但不会丢弃原有开关状态。
+- **保持唤醒（Niri）** 是独立可选开关，即使关闭**启用 Open TUI** 也会继续工作。
 - 切换总开关**启用 Open TUI** 后，界面的挂载或卸载会延迟到关闭设置窗口时执行。
 - 旧版配置文件可直接沿用，无需手动迁移。
 
@@ -168,6 +184,8 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | `header` | `true` | 替换顶部信息栏；关闭后将位置留给 Pi 或其他扩展 |
 | `inlineFooter` | `false` | 将两条主底栏嵌入兼容输入框的上下边框（除非同时开启 `footerSegments.extensionStatusesInMainRow`，否则扩展状态行仍独立显示） |
 | `copyButtons` | `true` | 全屏模式下在代码块、用户消息和非空输入草稿上显示 `[Copy]` 按钮 |
+| `herdrImageGeometry` | `true` | 修正 Linux/Herdr 中的内联图片比例*（仅支持 JSON 配置）* |
+| `keepAwake` | `false` | 独立可选开关，仅适用于具有用户 D-Bus 会话的 Linux/Niri Pi 进程。使用 Python 3 与系统现有的 `libsystemd` 在 Agent 工作期间抑制自动空闲锁定和息屏，并在最终结算或关闭时释放；不写入底栏状态或修改桌面设置；失败时有 UI 则告警，Agent 仍可继续运行 |
 | `settingsLanguage` | `"en"` | `"en"` 或 `"zh"`，切换 `/open-tui` 界面的语言 |
 | `cursorStyle` | `"block"` | `"block"`、`"bar"`、`"barBlink"`、`"underline"` 或 `"underlineBlink"`（非块状样式需要终端支持光标形状控制） |
 | `icons.mode` | `"auto"` | `"auto"`、`"nerd"`、`"unicode"` 或 `"ascii"`，详见[图标](#图标) |
@@ -189,6 +207,18 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 ```
 
 在**精简**与**极简**之间切换时，Open TUI 已接管的工具行会立即重排。执行 `/reload` 或新开会话可按新设置重建所有工具行，包括原本以**原生**方式显示的行。
+
+### 保持唤醒（Niri）
+
+**保持唤醒（Niri）**（`keepAwake`）是 **常规 → 桌面** 下的独立可选开关，默认关闭。即使关闭 **启用 Open TUI**（`enabled` = `false`），它也会继续工作，因为它不依赖 Open TUI 的外观渲染。
+
+仅适用于运行在 Niri 下且具有用户 D-Bus 会话的 Linux Pi 进程，依赖 Python 3 与系统现有的 `libsystemd`。Agent 工作期间，它会抑制 Niri 的自动空闲锁定和息屏，并在最终结算或关闭时释放占用。它从不写入底栏状态。若辅助进程失败，Agent 仍可继续运行，有 UI 时会警告。桌面设置保持不变。
+
+### Herdr 图片比例
+
+在 Linux 上，Open TUI 会读取 Herdr 窗格的实际字符格尺寸，让内联图片按正确比例显示。只要 `enabled` 为 `true`，且 Pi 在 Herdr 中以交互模式使用 Kitty 图形协议，此功能就默认开启。探测通过 `python3` 异步执行；找不到 Python 或无法读取像素尺寸时，继续使用 Pi 原生处理。它不会修改图片文件或发送给模型的图片。
+
+运行 `/image-geometry` 可对照 Pi 与 Linux PTY 的字符格尺寸。若要关闭，在 `open-tui.json` 中设置 `"herdrImageGeometry": false`，再执行 `/reload`。如果之前加载了独立的 `image-aspect` 扩展，请先停用它，避免两份修正同时运行。
 
 ### 底栏选项
 
@@ -264,6 +294,8 @@ The complete default configuration is shared by both language references. Set `s
   "header": true,
   "inlineFooter": false,
   "copyButtons": true,
+  "herdrImageGeometry": true,
+  "keepAwake": false,
   "settingsLanguage": "en",
   "cursorStyle": "block",
   "icons": {

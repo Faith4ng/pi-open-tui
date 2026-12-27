@@ -44,6 +44,7 @@ const COPY = {
 			interface: "Interface",
 			messages: "Messages & tools",
 			footer: "Footer",
+			desktop: "Desktop",
 			icons: "Icons",
 			editor: "Editor",
 			location: "Basics",
@@ -59,6 +60,7 @@ const COPY = {
 			header: "Custom header",
 			inlineFooter: "Embed footer in border",
 			copyButtons: "Copy buttons (fullscreen)",
+			keepAwake: "Keep awake (Niri)",
 			thinkingPeek: "Thinking peek",
 			toolView: "Tool style",
 			extensionTools: "Extension & MCP tools",
@@ -108,6 +110,7 @@ const COPY = {
 			interface: "界面",
 			messages: "消息与工具",
 			footer: "底栏",
+			desktop: "桌面",
 			icons: "图标",
 			editor: "输入框",
 			location: "基础信息",
@@ -123,6 +126,7 @@ const COPY = {
 			header: "自定义顶部栏",
 			inlineFooter: "底栏嵌入边框",
 			copyButtons: "复制按钮（全屏）",
+			keepAwake: "保持唤醒（Niri）",
 			thinkingPeek: "思考预览",
 			toolView: "工具显示样式",
 			extensionTools: "包含扩展与 MCP 工具",
@@ -248,6 +252,10 @@ function buildFeaturesItems(config: OpenTuiConfig, copy: SettingsCopy): SettingG
 			label: copy.sections.footer,
 			items: [{ id: "inlineFooter", label: copy.labels.inlineFooter, currentValue: flag(config.inlineFooter) }],
 		},
+		{
+			label: copy.sections.desktop,
+			items: [{ id: "keepAwake", label: copy.labels.keepAwake, currentValue: flag(config.keepAwake) }],
+		},
 	];
 }
 
@@ -361,6 +369,7 @@ function handleSettingChange(
 		if (itemId === "header") return { ...config, header: !config.header };
 		if (itemId === "inlineFooter") return { ...config, inlineFooter: !config.inlineFooter };
 		if (itemId === "copyButtons") return { ...config, copyButtons: !config.copyButtons };
+		if (itemId === "keepAwake") return { ...config, keepAwake: !config.keepAwake };
 		if (itemId === "settingsLanguage") return toggleLanguage(config);
 		if (itemId === "thinkingPeek") return cycleThinkingPeek(config);
 		if (itemId === "toolView") {

@@ -67,6 +67,10 @@ export interface OpenTuiConfig {
 	inlineFooter: boolean;
 	/** Clickable `Copy` labels on code blocks, user messages, and nonempty editor drafts (fullscreen mode only). */
 	copyButtons: boolean;
+	/** Use the PTY's actual cell dimensions for inline images in Linux/Herdr. */
+	herdrImageGeometry: boolean;
+	/** Independent Linux/Niri opt-in that suppresses automatic idle lock and screen blanking while the agent works. */
+	keepAwake: boolean;
 	settingsLanguage: SettingsLanguage;
 	cursorStyle: CursorStyle;
 	icons: {
@@ -84,6 +88,8 @@ export const DEFAULT_CONFIG: OpenTuiConfig = {
 	header: true,
 	inlineFooter: false,
 	copyButtons: true,
+	herdrImageGeometry: true,
+	keepAwake: false,
 	settingsLanguage: "en",
 	cursorStyle: "block",
 	icons: {
@@ -236,6 +242,12 @@ export function loadConfig(notify?: (msg: string, level: "warning" | "info") => 
 			}
 			if (typeof config.copyButtons !== "boolean") {
 				config.copyButtons = DEFAULT_CONFIG.copyButtons;
+			}
+			if (typeof config.herdrImageGeometry !== "boolean") {
+				config.herdrImageGeometry = DEFAULT_CONFIG.herdrImageGeometry;
+			}
+			if (typeof config.keepAwake !== "boolean") {
+				config.keepAwake = DEFAULT_CONFIG.keepAwake;
 			}
 			if (!CWD_FORMATS.includes(config.footerCwdFormat)) {
 				config.footerCwdFormat = DEFAULT_CONFIG.footerCwdFormat;
