@@ -14,19 +14,20 @@ import {
 	visibleWidth,
 } from "./utils.ts";
 
-const LOGO = [
-	"            ",
-	"            ",
-	"█████████   ",
-	"███   ███   ",
-	"██████   ███",
-	"███      ███",
-	"            ",
+// Static block-art Pi logo (from amosblomqvist/pi-config custom-header.ts),
+// synced from the WSL pi-open-tui fork (commit b4019e4).
+const HEADER_LOGO = [
+	"███████████████████████████╗",
+	"╚══██████╔════════██████╔══╝",
+	"   ██████║        ██████║   ",
+	"   ██████║        ██████║   ",
+	"   ██████║        ██████║   ",
+	"   ██████║        ██████║   ",
+	"   ██████║        ██████║   ",
+	"   ██████║        ██████║   ",
+	"████████████╗  ████████████╗",
+	"╚═══════════╝  ╚═══════════╝",
 ];
-
-function renderLogo(paintBrand: (text: string) => string): string[] {
-	return LOGO.map((line) => line.replace(/███/g, paintBrand));
-}
 
 function borderLine(
 	left: string,
@@ -93,7 +94,7 @@ export class OpenTuiHeader implements Component {
 		const cwd = sanitizeTerminalText(formatCwd(this.ctx.cwd));
 
 		const leftLines = [
-			...renderLogo(paint).map((line) => center(line, leftWidth)),
+			...HEADER_LOGO.map((line) => center(bold(theme.fg("success", line)), leftWidth)),
 			center(bold("Let's build something great"), leftWidth),
 			center(muted(`${model} · ${effort}`), leftWidth),
 			center(dim(cwd), leftWidth),

@@ -936,7 +936,7 @@ test("keeps a hardware cursor after Pi re-applies its runtime settings", () => {
 });
 
 // Header layout and colors.
-function createHeader(accent = "\x1b[35m"): OpenTuiHeader {
+function createHeader(accent = "\x1b[35m", success = "\x1b[32m"): OpenTuiHeader {
 	return new OpenTuiHeader(
 		{
 			getCommands: () => [],
@@ -946,7 +946,9 @@ function createHeader(accent = "\x1b[35m"): OpenTuiHeader {
 			cwd: process.cwd(),
 			ui: {
 				theme: {
-					fg: (color: string, text: string) => color === "accent" ? `${accent}${text}\x1b[39m` : text,
+					fg: (color: string, text: string) => color === "accent"
+						? `${accent}${text}\x1b[39m`
+						: color === "success" ? `${success}${text}\x1b[39m` : text,
 					bold: (text: string) => text,
 				},
 			},
@@ -965,25 +967,29 @@ test("clips the compact header to every narrow viewport width", () => {
 	}
 });
 
-test("keeps the static seven-row logo shape, spacing, and per-cell theme coloring", () => {
+test("keeps the static block Pi logo shape, spacing, and theme coloring", () => {
 	const logo = [
-		"            ",
-		"            ",
-		"█████████   ",
-		"███   ███   ",
-		"██████   ███",
-		"███      ███",
-		"            ",
+		"███████████████████████████╗",
+		"╚══██████╔════════██████╔══╝",
+		"   ██████║        ██████║   ",
+		"   ██████║        ██████║   ",
+		"   ██████║        ██████║   ",
+		"   ██████║        ██████║   ",
+		"   ██████║        ██████║   ",
+		"   ██████║        ██████║   ",
+		"████████████╗  ████████████╗",
+		"╚═══════════╝  ╚═══════════╝",
 	];
-	for (const accent of ["\x1b[35m", "\x1b[36m"]) {
-		const header = createHeader(accent);
+	for (const [accent, success] of [["\x1b[35m", "\x1b[32m"], ["\x1b[36m", "\x1b[33m"]]) {
+		const header = createHeader(accent, success);
 		const paint = (text: string) => `${accent}${text}\x1b[39m`;
+		const paintSuccess = (text: string) => `${success}${text}\x1b[39m`;
 		const expected = logo.map((line) =>
-			`${paint("│")}${" ".repeat(13)}${line.replace(/███/g, paint)}${" ".repeat(13)}${paint("│")}`,
+			`${paint("│")}${" ".repeat(5)}${paintSuccess(line)}${" ".repeat(5)}${paint("│")}`,
 		);
-		assert.deepEqual(header.render(40).slice(1, 8), expected);
+		assert.deepEqual(header.render(40).slice(1, 11), expected);
 		header.invalidate();
-		assert.deepEqual(header.render(40).slice(1, 8), expected);
+		assert.deepEqual(header.render(40).slice(1, 11), expected);
 	}
 });
 
