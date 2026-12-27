@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type OpenTuiConfig, DEFAULT_CONFIG, loadConfig, trySaveConfig } from "./config.ts";
+import { type OpenTuiConfig, DEFAULT_CONFIG, getConfigPath, loadConfig, trySaveConfig } from "./config.ts";
 import { installCopyButtons, markCopyScope } from "./copy-buttons.ts";
 import { installEditor } from "./editor.ts";
 import { installFooter } from "./footer.ts";
@@ -12,7 +13,13 @@ import { installKeepAwake } from "./keep-awake/index.ts";
 import { readRuntimeInfo } from "./runtime.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
 import { registerSettingsCommand } from "./settings-command.ts";
-import { formatTurnTelemetry, TurnTelemetryTracker } from "./telemetry.ts";
+import {
+	createTurnTelemetryEntryData,
+	renderTurnTelemetryEntry,
+	TURN_TELEMETRY_ENTRY_TYPE,
+	TurnTelemetryTracker,
+	type TurnTelemetryEntryData,
+} from "./telemetry.ts";
 import { installToolGrouping, type ToolGroupingHandle } from "./tool-group.ts";
 import { registerToolView } from "./tool-view.ts";
 import {
@@ -46,8 +53,17 @@ export default function (pi: ExtensionAPI) {
 	const state: FooterState = createInitialState();
 	const turnTelemetry = new TurnTelemetryTracker();
 
-	let config: OpenTuiConfig = structuredClone(DEFAULT_CONFIG);
-	let configLoaded = false;
+	const configExists = existsSync(getConfigPath());
+	// Reload reconstructs persisted entries before session_start; honor saved settings immediately.
+	let config: OpenTuiConfig = configExists ? loadConfig() : structuredClone(DEFAULT_CONFIG);
+	let configLoaded = configExists;
+
+	// Register synchronously during factory execution so session reconstruction
+	// can render persisted telemetry entries before any lifecycle handlers run.
+	pi.registerEntryRenderer<TurnTelemetryEntryData>(TURN_TELEMETRY_ENTRY_TYPE, (entry, _options, theme) => {
+		if (!config.enabled) return;
+		return renderTurnTelemetryEntry(entry.data, theme, config.telemetry, config.icons.mode);
+	});
 	let active = false;
 	let lastCtx: ExtensionContext | undefined;
 	let requestFooterRender: (() => void) | undefined;
@@ -372,8 +388,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("agent_settled", (event, ctx) => {
 		const telemetry = turnTelemetry.handle(event);
 		if (telemetry && config.enabled && config.telemetry.enabled && isTuiContext(ctx)) {
-			const message = formatTurnTelemetry(telemetry, ctx.ui.theme, config.telemetry, config.icons.mode);
-			if (message) ctx.ui.notify(message, "info");
+			pi.appendEntry(TURN_TELEMETRY_ENTRY_TYPE, createTurnTelemetryEntryData(telemetry));
 		}
 		toolGrouping?.refresh();
 		// Only clear the peek label when this task is still the current one.

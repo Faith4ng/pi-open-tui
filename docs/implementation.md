@@ -54,9 +54,9 @@ Footer totals aggregate assistant messages, tool-reported usage, standalone usag
 
 The cache-hit percentage reflects only the **latest assistant response**: `cacheRead / (input + cacheRead + cacheWrite) × 100`. It is not a cumulative session average and is omitted if no cache usage has been reported or the latest response has no valid denominator.
 
-#### End-of-run telemetry notification
+#### End-of-run telemetry entries
 
-[telemetry.ts](../extensions/open-tui/telemetry.ts) combines all measurable assistant turns into a single notification at `agent_settled`:
+[telemetry.ts](../extensions/open-tui/telemetry.ts) combines all measurable assistant turns into one UI-only session entry appended at `agent_settled` (not sent to the model context). Entries are versioned and validated before rendering, so they survive `/reload` and restarts; after `/compact`, Pi displays only entries in the retained context range:
 
 | Metric | Formula and boundaries |
 | --- | --- |
@@ -67,7 +67,7 @@ The cache-hit percentage reflects only the **latest assistant response**: `cache
 | **Stalls** | Gaps of ≥ 1 second between nonempty stream updates after output starts. Consecutive ≥ 1 s gaps merge into a single stall until a shorter gap arrives; the full gap counts toward stall duration. Shown only when at least one stall occurs |
 | **`$ / M`** | `sum(usage.cost.total) / (sum(usage.totalTokens) / 1,000,000)` — an effective blended rate across input, output, and cache tokens for the run (not cumulative session spend). Omitted without positive cost and token totals |
 
-A turn is skipped if it lacks a completed assistant message or observed output (either a nonempty streamed text/thinking/tool-call delta or a positive final output token count). Runs with no measurable turns emit no notification. Provider buffering or omitted usage fields naturally limit what can be measured, and unlike footer totals, this notification covers assistant turns only.
+A turn is skipped if it lacks a completed assistant message or observed output (either a nonempty streamed text/thinking/tool-call delta or a positive final output token count). Runs with no measurable turns emit no entry. Provider buffering or omitted usage fields naturally limit what can be measured, and unlike footer totals, this entry covers assistant turns only.
 
 #### Live TPS estimate
 
@@ -187,9 +187,9 @@ Python 版本检测要求 `ctx.isProjectTrusted()` 返回 `true`：
 
 缓存命中率仅统计**最近一条助手回复**：`cacheRead / (input + cacheRead + cacheWrite) × 100`，而非会话累计均值。从未上报过缓存用量或最新回复缺少有效分母时，该项自动隐藏。
 
-#### 任务结束遥测通知
+#### 任务结束遥测条目
 
-[telemetry.ts](../extensions/open-tui/telemetry.ts) 在 `agent_settled` 时将所有可测量的助手轮次合并为一条汇总通知：
+[telemetry.ts](../extensions/open-tui/telemetry.ts) 在 `agent_settled` 时将所有可测量的助手轮次合并为一条仅用于界面的会话条目（不进入模型上下文）。条目带版本号并在渲染前校验，因此可在 `/reload` 和重启后恢复；执行 `/compact` 后，Pi 只显示保留上下文区间内的条目：
 
 | 指标 | 计算口径与边界 |
 | --- | --- |
@@ -200,7 +200,7 @@ Python 版本检测要求 `ctx.isProjectTrusted()` 返回 `true`：
 | **停顿** | 输出开始后，两次非空流式更新间隔 ≥ 1 秒记为停顿；连续满足条件的间隔合并为一次停顿，直到出现更短间隔，整个间隔时长计入停顿时间。仅在确实发生停顿时显示 |
 | **`$ / M`** | `sum(usage.cost.total) / (sum(usage.totalTokens) / 1,000,000)`，即本次运行综合输入、输出和缓存后的每百万 Token 有效费率（非会话总费用）。缺少正数费用或 Token 总量时不显示 |
 
-若某轮缺少完成的助手消息或可观测输出（非空流式正文/思考/工具参数增量，或正数的最终输出用量），该轮不计入统计；整次运行没有可统计轮次时不发通知。受服务商输出缓冲或用量字段缺失影响，实测值可能受限；此外，该通知只覆盖助手轮次，而底栏总计包含前述全部会话用量来源。
+若某轮缺少完成的助手消息或可观测输出（非空流式正文/思考/工具参数增量，或正数的最终输出用量），该轮不计入统计；整次运行没有可统计轮次时不写入条目。受服务商输出缓冲或用量字段缺失影响，实测值可能受限；此外，该条目只覆盖助手轮次，而底栏总计包含前述全部会话用量来源。
 
 #### 实时 TPS 估算
 

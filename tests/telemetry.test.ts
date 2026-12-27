@@ -16,7 +16,15 @@ import {
 import { ScrollView } from "@earendil-works/pi-tui";
 import { DEFAULT_CONFIG } from "../extensions/open-tui/config.ts";
 import openTui from "../extensions/open-tui/index.ts";
-import { estimateDeltaTokens, formatTurnTelemetry, TurnTelemetryTracker } from "../extensions/open-tui/telemetry.ts";
+import {
+	createTurnTelemetryEntryData,
+	estimateDeltaTokens,
+	formatTurnTelemetry,
+	parseTurnTelemetryEntryData,
+	renderTurnTelemetryEntry,
+	TURN_TELEMETRY_ENTRY_TYPE,
+	TurnTelemetryTracker,
+} from "../extensions/open-tui/telemetry.ts";
 
 const theme = {
 	fg: (_color: string, text: string) => text,
@@ -417,42 +425,168 @@ test("aggregates all output and generation time across an agent run", () => {
 });
 
 // Extension lifecycle and thinking preview integration.
-test("open-tui notifies once after a complete agent run", () => {
-	const handlers = new Map<string, Array<(event: any, ctx: ExtensionContext) => void>>();
-	const notifications: string[] = [];
-	const pi = {
-		on(event: string, handler: (event: any, ctx: ExtensionContext) => void) {
-			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
-		},
-		registerCommand() {},
-		registerToolRenderer() {},
-		registerMarkdownTransformer() {},
-		events: createEventBus(),
-		getThinkingLevel: () => "off",
-	} as unknown as ExtensionAPI;
-	const ctx = {
-		hasUI: true,
-		mode: "tui",
-		isIdle: () => false,
-		ui: { theme, notify: (message: string) => notifications.push(message) },
-	} as unknown as ExtensionContext;
-	const emit = (event: string, payload: unknown) => {
-		for (const handler of handlers.get(event) ?? []) handler(payload, ctx);
+test("open-tui appends one UI-only telemetry entry after a complete agent run", async () => {
+	const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const agentDir = await mkdtemp(join(tmpdir(), "open-tui-telemetry-run-"));
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	try {
+		const handlers = new Map<string, Array<(event: any, ctx: ExtensionContext) => void>>();
+		const registrations: string[] = [];
+		const entries: Array<{ customType: string; data: unknown }> = [];
+		const notifications: string[] = [];
+		let entryRenderer: ((entry: { data: unknown }, options: { expanded: boolean }, theme: Theme) => unknown) | undefined;
+		let sentMessages = 0;
+		const pi = {
+			on(event: string, handler: (event: any, ctx: ExtensionContext) => void) {
+				registrations.push(`handler:${event}`);
+				handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+			},
+			registerEntryRenderer(
+				customType: string,
+				renderer: (entry: { data: unknown }, options: { expanded: boolean }, theme: Theme) => unknown,
+			) {
+				registrations.push(`renderer:${customType}`);
+				entryRenderer = renderer;
+			},
+			appendEntry(customType: string, data: unknown) {
+				entries.push({ customType, data });
+			},
+			sendMessage() {
+				sentMessages++;
+			},
+			registerCommand() {},
+			registerToolRenderer() {},
+			registerMarkdownTransformer() {},
+			events: createEventBus(),
+			getThinkingLevel: () => "off",
+		} as unknown as ExtensionAPI;
+		const ctx = {
+			hasUI: true,
+			mode: "tui",
+			isIdle: () => false,
+			ui: { theme, notify: (message: string) => notifications.push(message) },
+		} as unknown as ExtensionContext;
+		const emit = (event: string, payload: unknown) => {
+			for (const handler of handlers.get(event) ?? []) handler(payload, ctx);
+		};
+		const message = makeMessage();
+
+		openTui(pi);
+		assert.equal(registrations[0], `renderer:${TURN_TELEMETRY_ENTRY_TYPE}`);
+		emit("agent_start", { type: "agent_start" });
+		emit("turn_start", { type: "turn_start", turnIndex: 0, timestamp: Date.now() });
+		emit("message_start", { type: "message_start", message });
+		emit("message_update", update(message));
+		emit("message_end", { type: "message_end", message });
+		emit("turn_end", { type: "turn_end", turnIndex: 0, message, toolResults: [] });
+
+		assert.equal(entries.length, 0);
+		emit("agent_settled", { type: "agent_settled" });
+		assert.equal(entries.length, 1);
+		assert.equal(entries[0]!.customType, TURN_TELEMETRY_ENTRY_TYPE);
+		assert.equal(parseTurnTelemetryEntryData(entries[0]!.data)?.version, 1);
+		assert.ok(entryRenderer);
+		assert.ok(entryRenderer({ data: entries[0]!.data }, { expanded: false }, theme));
+		assert.equal(notifications.length, 0);
+		assert.equal(sentMessages, 0);
+
+		// Duplicate settlement has no tracker result and therefore records nothing.
+		emit("agent_settled", { type: "agent_settled" });
+		assert.equal(entries.length, 1);
+	} finally {
+		if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+		await rm(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("restores saved telemetry settings before session_start", async () => {
+	const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const agentDir = await mkdtemp(join(tmpdir(), "open-tui-telemetry-reload-"));
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	try {
+		let now = 0;
+		const tracker = new TurnTelemetryTracker(() => now);
+		const message = makeMessage();
+		startTurn(tracker, message);
+		now = 100;
+		tracker.handle(update(message));
+		now = 200;
+		const data = createTurnTelemetryEntryData(endTurn(tracker, message)!);
+		for (const settings of [
+			{ enabled: false },
+			{ telemetry: { enabled: false } },
+			{ icons: { mode: "ascii" }, telemetry: { tps: false, ttft: false } },
+		]) {
+			await writeFile(join(agentDir, "open-tui.json"), JSON.stringify(settings));
+			let renderer: ((entry: { data: unknown }, options: { expanded: boolean }, theme: Theme) => Text | undefined) | undefined;
+			const pi = {
+				registerEntryRenderer(_type: string, callback: typeof renderer) { renderer = callback; },
+				on() {},
+				registerCommand() {},
+				registerToolRenderer() {},
+				registerMarkdownTransformer() {},
+				events: createEventBus(),
+				getThinkingLevel: () => "off",
+			} as unknown as ExtensionAPI;
+			openTui(pi);
+			assert.ok(renderer);
+			// Pi reconstructs persisted entries before emitting session_start on reload.
+			const component = renderer({ data }, { expanded: false }, theme);
+			if ("icons" in settings) {
+				assert.ok(component);
+				const output = component.render(400).join("\n");
+				assert.doesNotMatch(output, /TPS|TTFT/);
+				assert.match(output, /↑ 50.*↓ 20/);
+			} else {
+				assert.equal(component, undefined);
+			}
+		}
+	} finally {
+		if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+		await rm(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("validates and renders versioned telemetry entries with the current theme", () => {
+	const telemetry = {
+		tps: 50,
+		ttftMs: 200,
+		totalMs: 900,
+		inputTokens: 50,
+		outputTokens: 20,
+		cacheReadTokens: 5,
+		stallMs: 0,
+		stallCount: 0,
+		rateUsdPerMTokens: 4,
+		generationMs: 400,
+		totalTokens: 75,
+		costUsd: 0.0003,
+		measurementMs: 400,
 	};
-	const message = makeMessage();
+	const data = createTurnTelemetryEntryData(telemetry);
+	assert.deepEqual(parseTurnTelemetryEntryData(data), data);
+	assert.equal(parseTurnTelemetryEntryData({ telemetry }), undefined, "unversioned legacy data is ignored");
+	assert.equal(
+		parseTurnTelemetryEntryData({ version: 1, telemetry: { ...telemetry, outputTokens: "20" } }),
+		undefined,
+		"malformed data is ignored",
+	);
 
-	openTui(pi);
-	emit("agent_start", { type: "agent_start" });
-	emit("turn_start", { type: "turn_start", turnIndex: 0, timestamp: Date.now() });
-	emit("message_start", { type: "message_start", message });
-	emit("message_update", update(message));
-	emit("message_end", { type: "message_end", message });
-	emit("turn_end", { type: "turn_end", turnIndex: 0, message, toolResults: [] });
+	const themed = (prefix: string) => ({
+		fg: (color: string, text: string) => `${prefix}:${color}[${text}]`,
+	}) as Theme;
+	const first = renderTurnTelemetryEntry(data, themed("first"), DEFAULT_CONFIG.telemetry, "ascii");
+	const second = renderTurnTelemetryEntry(data, themed("second"), DEFAULT_CONFIG.telemetry, "ascii");
+	assert.ok(first);
+	assert.ok(second);
+	assert.match(first.render(400).join("\n"), /first:accent\[> TPS 50\.0 tok\/s\]/);
+	assert.match(second.render(400).join("\n"), /second:accent\[> TPS 50\.0 tok\/s\]/);
 
-	assert.equal(notifications.length, 0);
-	emit("agent_settled", { type: "agent_settled" });
-	assert.equal(notifications.length, 1);
-	assert.match(notifications[0]!, /TPS .*TTFT/);
+	const disabled = { ...DEFAULT_CONFIG.telemetry, enabled: false };
+	assert.equal(renderTurnTelemetryEntry(data, theme, disabled, "ascii"), undefined);
+	assert.equal(renderTurnTelemetryEntry({ version: 99, telemetry }, theme, DEFAULT_CONFIG.telemetry, "ascii"), undefined);
 });
 
 test("open-tui keeps a bounded peek scoped to the current assistant", async () => {
@@ -486,6 +620,7 @@ test("open-tui keeps a bounded peek scoped to the current assistant", async () =
 			handlers.set(event, [...(handlers.get(event) ?? []), handler]);
 		},
 		registerCommand() {},
+		registerEntryRenderer() {},
 		registerToolRenderer() {},
 		registerMarkdownTransformer() {},
 		events: createEventBus(),

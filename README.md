@@ -91,7 +91,7 @@ See [editor compatibility and layout](./docs/implementation.md#editor-and-layout
 
 ### Turn telemetry
 
-After each completed agent run, `pi-open-tui` displays a single transient summary across its assistant turns:
+After each completed agent run, `pi-open-tui` stores and shows one UI-only summary across its assistant turns:
 
 ```text
 > TPS 42.5 tok/s | ~ TTFT 1.2s | + 29.7s | ↑ 567 | ↓ 1.2k | ! stall 1x / 4.3s | $ $3.60/M
@@ -100,7 +100,9 @@ After each completed agent run, `pi-open-tui` displays a single transient summar
 - **TPS** divides provider-reported output tokens by generation time (including wait and stalls, excluding tool execution between turns). While streaming, the footer timer also shows a live speed estimate like `~54 tok/s`.
 - **`$ / M`** shows the effective rate per million tokens for that run, whereas the footer tracks cumulative session spend.
 
-Toggle individual notification fields under **Run stats → Metrics**, or live speed under **Footer → Live status → Live speed (TPS)**. Exact formulas and timing boundaries are documented in [usage and telemetry](./docs/implementation.md#usage-and-telemetry).
+Results are durable session entries, so they survive `/reload` and restarts without entering the model context. After `/compact`, Pi displays only entries in the retained context range.
+
+Toggle individual telemetry fields under **Run stats → Metrics**, or live speed under **Footer → Live status → Live speed (TPS)**. Exact formulas and timing boundaries are documented in [usage and telemetry](./docs/implementation.md#usage-and-telemetry).
 
 ### Thinking peek
 

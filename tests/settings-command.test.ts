@@ -579,6 +579,7 @@ test("toggles the header without resetting a disabled slot and warns when persis
 		},
 		events: createEventBus(),
 		registerCommand: (_name: string, options: { handler: typeof command }) => (command = options.handler),
+		registerEntryRenderer() {},
 		registerToolRenderer() {},
 		registerMarkdownTransformer() {},
 	} as unknown as ExtensionAPI;

@@ -9,6 +9,7 @@ import type {
 	TurnStartEvent,
 	Theme,
 } from "@earendil-works/pi-coding-agent";
+import { Text, type Component } from "@earendil-works/pi-tui";
 import type { IconMode, TelemetryConfig } from "./config.ts";
 import { resolveGlyphs } from "./icons.ts";
 import { finiteOrZero, fmtTokens, formatDuration, formatInputBreakdown } from "./utils.ts";
@@ -64,6 +65,50 @@ export interface TurnTelemetry {
 	totalTokens: number;
 	costUsd: number;
 	measurementMs: number | null;
+}
+
+export const TURN_TELEMETRY_ENTRY_TYPE = "open-tui-turn-telemetry";
+
+export interface TurnTelemetryEntryData {
+	version: 1;
+	telemetry: TurnTelemetry;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isNullableNonNegativeFinite(value: unknown): value is number | null {
+	return value === null || isNonNegativeFinite(value);
+}
+
+export function parseTurnTelemetryEntryData(data: unknown): TurnTelemetryEntryData | undefined {
+	if (!isRecord(data) || data.version !== 1 || !isRecord(data.telemetry)) return;
+	const telemetry = data.telemetry;
+	if (
+		!isNullableNonNegativeFinite(telemetry.tps) ||
+		!isNonNegativeFinite(telemetry.ttftMs) ||
+		!isNonNegativeFinite(telemetry.totalMs) ||
+		!isNonNegativeFinite(telemetry.inputTokens) ||
+		!isNonNegativeFinite(telemetry.outputTokens) ||
+		!isNonNegativeFinite(telemetry.cacheReadTokens) ||
+		!isNonNegativeFinite(telemetry.stallMs) ||
+		!isNonNegativeFinite(telemetry.stallCount) ||
+		!isNullableNonNegativeFinite(telemetry.rateUsdPerMTokens) ||
+		!isNonNegativeFinite(telemetry.generationMs) ||
+		!isNonNegativeFinite(telemetry.totalTokens) ||
+		!isNonNegativeFinite(telemetry.costUsd) ||
+		!isNullableNonNegativeFinite(telemetry.measurementMs)
+	) return;
+	return data as unknown as TurnTelemetryEntryData;
+}
+
+export function createTurnTelemetryEntryData(telemetry: TurnTelemetry): TurnTelemetryEntryData {
+	return { version: 1, telemetry: { ...telemetry } };
 }
 
 export interface LiveTps {
@@ -321,6 +366,18 @@ export class TurnTelemetryTracker {
 
 function formatTurnDuration(ms: number): string {
 	return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : formatDuration(ms);
+}
+
+export function renderTurnTelemetryEntry(
+	data: unknown,
+	theme: Theme,
+	config: TelemetryConfig,
+	iconMode: IconMode,
+): Component | undefined {
+	const parsed = parseTurnTelemetryEntryData(data);
+	if (!parsed || !config.enabled) return;
+	const message = formatTurnTelemetry(parsed.telemetry, theme, config, iconMode);
+	return message ? new Text(message, 1, 0) : undefined;
 }
 
 export function formatTurnTelemetry(
