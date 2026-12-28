@@ -44,6 +44,7 @@ A few behaviors worth noting:
 | `header` | `true` | Replaces the top header; set to `false` to leave that slot to Pi or another extension |
 | `inlineFooter` | `false` | Moves the two main footer rows into a compatible editor's borders (extension status rows stay separate unless `footerSegments.extensionStatusesInMainRow` is enabled) |
 | `copyButtons` | `true` | Shows `[Copy]` buttons on code blocks, user messages, and nonempty input drafts in fullscreen mode |
+| `codeBlockBackground` | `"auto"` | Shade Markdown code blocks with `selectedBg`: `"auto"` only for light `niri-desktop`, `"on"` for all themes, `"off"` for none. Independent of `copyButtons`; see [rendering details](./implementation.md#code-block-background) |
 | `herdrImageGeometry` | `true` | Corrects inline image proportions in Herdr on Linux *(JSON-only)* |
 | `keepAwake` | `false` | Independent opt-in available only to Linux/Niri Pi processes with a user D-Bus session. Uses Python 3 and the existing `libsystemd` library to suppress automatic idle lock and screen blanking while the agent works; releases on final settlement or shutdown. Never writes footer status or changes desktop settings; failure warns in the UI without aborting the agent run |
 | `settingsLanguage` | `"en"` | `"en"` or `"zh"` — controls the `/open-tui` dialog language |
@@ -184,6 +185,7 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | `header` | `true` | 替换顶部信息栏；关闭后将位置留给 Pi 或其他扩展 |
 | `inlineFooter` | `false` | 将两条主底栏嵌入兼容输入框的上下边框（除非同时开启 `footerSegments.extensionStatusesInMainRow`，否则扩展状态行仍独立显示） |
 | `copyButtons` | `true` | 全屏模式下在代码块、用户消息和非空输入草稿上显示 `[Copy]` 按钮 |
+| `codeBlockBackground` | `"auto"` | 使用 `selectedBg` 为 Markdown 代码块添加背景。`"auto"` 仅用于浅色 `niri-desktop`，`"on"` 用于所有主题，`"off"` 不添加背景。独立于 `copyButtons`，详见[渲染规则](./implementation.md#代码块背景) |
 | `herdrImageGeometry` | `true` | 修正 Linux/Herdr 中的内联图片比例*（仅支持 JSON 配置）* |
 | `keepAwake` | `false` | 独立可选开关，仅适用于具有用户 D-Bus 会话的 Linux/Niri Pi 进程。使用 Python 3 与系统现有的 `libsystemd` 在 Agent 工作期间抑制自动空闲锁定和息屏，并在最终结算或关闭时释放；不写入底栏状态或修改桌面设置；失败时有 UI 则告警，Agent 仍可继续运行 |
 | `settingsLanguage` | `"en"` | `"en"` 或 `"zh"`，切换 `/open-tui` 界面的语言 |
@@ -294,6 +296,7 @@ The complete default configuration is shared by both language references. Set `s
   "header": true,
   "inlineFooter": false,
   "copyButtons": true,
+  "codeBlockBackground": "auto",
   "herdrImageGeometry": true,
   "keepAwake": false,
   "settingsLanguage": "en",

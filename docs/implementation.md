@@ -135,6 +135,12 @@ Normal text selection still goes to Pi. Only a qualifying left-button release on
 
 Some integrations rely on Pi component internals: Copy buttons verify required Markdown and fullscreen mouse methods before installing, and per-message thinking labels and editor mounting inspect component structure. Other extensions patching the same renderers may affect compatibility. On cleanup, `pi-open-tui` restores only the methods it still owns and leaves any later wrappers intact.
 
+### Code block background
+
+[code-panels.ts](../extensions/open-tui/code-panels.ts) shares the Copy integration's `Markdown.renderToken` hook. It styles parsed `code` blocks, not inline code or the Markdown source. Mouse support is required only for Copy. Changing `codeBlockBackground` invalidates the cached layout, without adding a second transformer or modifying the clipboard payload.
+
+Native code rows wrap before the background fills the available content width, including fences and blank code rows but not paragraph separators. Rounded frames apply the background only between the side borders, after wrapping and padding. The highlighter cache stays free of background styling, and user-message rows restore the bubble color after the code.
+
 ## 简体中文
 
 功能示例和日常使用见 [README](../README.zh-CN.md)，完整配置项与默认值见[配置参考](./configuration.md#简体中文)。本文介绍这些特性背后的实现机制、指标口径、渲染细节与兼容边界。
@@ -267,3 +273,9 @@ Python 版本检测要求 `ctx.isProjectTrusted()` 返回 `true`：
 #### 组件集成边界
 
 部分功能依赖 Pi 的内部组件结构：复制按钮安装前会检测所需的 Markdown 和全屏鼠标方法，逐消息思考标签与编辑器挂载也会检查组件结构。如果其他扩展同时修改了相同渲染器，可能会影响兼容性。卸载清理时，`pi-open-tui` 只恢复仍由自身持有的方法，保留后续叠加的其他包装层。
+
+### 代码块背景
+
+[code-panels.ts](../extensions/open-tui/code-panels.ts) 与复制功能共用 `Markdown.renderToken`，只处理解析后的 `code` 块，不修改行内代码或 Markdown 原文。仅复制功能需要鼠标支持。切换 `codeBlockBackground` 会使布局缓存失效，不会注册第二个转换器或改变复制内容。
+
+原生代码块先折行再铺满可用内容宽度，覆盖围栏与代码内部空行，保留段间空行。圆角框则在折行、补齐后仅为左右边框之间的正文着色。背景不会写入语法高亮缓存，用户消息在代码区域结束后恢复气泡底色。

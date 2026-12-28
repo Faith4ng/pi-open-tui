@@ -3,6 +3,7 @@ import { Session, type Runtime } from "node:inspector";
 import { getMarkdownTheme, initTheme, type MarkdownTransformContext } from "@earendil-works/pi-coding-agent";
 import { Markdown, ProcessTerminal, TuiAltScreen, visibleWidth } from "@earendil-works/pi-tui";
 import { theme } from "../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import type { CodeBlockBackground } from "../../extensions/open-tui/config.ts";
 import { installCopyButtons, markCopyScope, type CopyRegion } from "../../extensions/open-tui/copy-buttons.ts";
 import { stripAnsi } from "../../extensions/open-tui/utils.ts";
 
@@ -13,11 +14,11 @@ export const blockB = "```ts\n" + textB + "\n```\n\nTail";
 export const nestedCode = "```make\nall:\n   echo hi\n```\n\n- build\n\n  ```make\n  all:\n  \techo hi\n  ```\n\n> ```sh\n> echo 🙂\n> ```\n\nTail";
 export const nestedText = ["all:\n   echo hi", "all:\n\techo hi", "echo 🙂"];
 
-export function installRealCopyButtons() {
+export function installRealCopyButtons(getCodeBlockBackground?: () => CodeBlockBackground) {
 	initTheme("dark", false);
 	const tui = new TuiAltScreen(new ProcessTerminal(), false);
 	let enabled = true;
-	const copy = installCopyButtons({ getTui: () => tui, getTheme: () => theme, isEnabled: () => enabled });
+	const copy = installCopyButtons({ getTui: () => tui, getTheme: () => theme, isEnabled: () => enabled, getCodeBlockBackground });
 	return { tui, copy, enable(value: boolean) { enabled = value; copy.refresh(); } };
 }
 

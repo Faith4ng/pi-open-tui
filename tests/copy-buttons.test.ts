@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { initTheme, UserMessageComponent, type MarkdownTransformContext, type Theme } from "@earendil-works/pi-coding-agent";
+import {
+	createEventBus, initTheme, UserMessageComponent,
+	type ExtensionAPI, type ExtensionContext, type MarkdownTransformContext, type Theme,
+} from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, TuiAltScreen, visibleWidth, type Component, type MarkdownTheme, type Terminal, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { createInteractiveTuiReference } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js";
+import { DEFAULT_CONFIG, saveConfig } from "../extensions/open-tui/config.ts";
+import openTui from "../extensions/open-tui/index.ts";
 import {
 	handleCopyMouse,
 	installCopyButtons,
@@ -12,8 +17,9 @@ import {
 	restoreTabs,
 	type CopyRegion,
 } from "../extensions/open-tui/copy-buttons.ts";
+import { stripAnsi } from "../extensions/open-tui/utils.ts";
 import { installRealCopyButtons } from "./fixtures/copy-test-helpers.ts";
-import { mouseEvent } from "./fixtures/test-helpers.ts";
+import { mouseEvent, preserveEnvironment, temporaryDirectory } from "./fixtures/test-helpers.ts";
 
 const identity = (text: string) => text;
 const markdownTheme = new Proxy({}, {
@@ -21,9 +27,9 @@ const markdownTheme = new Proxy({}, {
 }) as MarkdownTheme;
 const theme = { fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text } as Theme;
 
-function setup(mode: "fullscreen" | "regular" = "fullscreen", enabled = true) {
+function setup(mode: "fullscreen" | "regular" = "fullscreen", enabled = true, getTheme = () => theme) {
 	const tui = { mode, invalidate() {}, requestRender() {} } as unknown as TUI;
-	return installCopyButtons({ getTui: () => tui, getTheme: () => theme, isEnabled: () => enabled });
+	return installCopyButtons({ getTui: () => tui, getTheme, isEnabled: () => enabled });
 }
 
 function markdown(text: string, context: Partial<MarkdownTransformContext> = {}): Markdown {
@@ -36,6 +42,146 @@ function mouse(type: TuiMouseEvent["type"], x: number, y: number, button: TuiMou
 }
 
 const md = "Intro\n\n```ts\nconst a = 1;\n```\n";
+
+const panelBg = "\x1b[48;5;222m";
+const userBg = "\x1b[48;5;253m";
+function panelTheme(name = "niri-desktop", appearance: "light" | "dark" = "light"): Theme {
+	return Object.assign({}, theme, {
+		name, appearance,
+		getBgAnsi: (key: string) => key === "selectedBg" ? panelBg : userBg,
+	});
+}
+
+test("Auto shades only light niri-desktop code, including wraps and blank rows but not margins or separators", () => {
+	const source = "```text\n中文 long line that wraps\n\nend\n```\n\nafter";
+	const component = new Markdown(source, 1, 0, markdownTheme);
+	const native = component.render(18);
+	let current = panelTheme();
+	let reads = 0;
+	const copy = setup("regular", true, () => { reads++; return current; });
+	try {
+		markdown("ordinary text and `inline` code").render(40);
+		assert.equal(reads, 0);
+		const lines = component.render(18);
+		const end = lines.findIndex((line) => stripAnsi(line).trim() === "```");
+		assert.ok(end > 4, "the long CJK line must wrap");
+		for (const line of lines.slice(0, end + 1)) {
+			assert.equal(visibleWidth(line), 18);
+			assert.ok(line.startsWith(` ${panelBg}`) && line.endsWith("\x1b[49m "));
+		}
+		assert.ok(lines.includes(` ${panelBg}${" ".repeat(16)}\x1b[49m `));
+		assert.equal(lines[end + 1]!.trim(), "");
+		assert.equal(lines.at(-1)!.trim(), "after");
+		assert.strictEqual(component.render(18), lines);
+		for (const next of [panelTheme("niri-desktop", "dark"), panelTheme("other")]) {
+			current = next;
+			component.invalidate();
+			assert.deepEqual(component.render(18), native);
+		}
+	} finally { copy.cleanup(); }
+});
+
+test("shades only the inside of Copy frames, and native fences when ineligible for a frame", () => {
+	const copy = setup("fullscreen", true, panelTheme);
+	try {
+		const source = "```ts\nx\n```";
+		for (const width of [7, 8, 15, 16, 60]) {
+			const lines = markdown(source).render(width);
+			assert.equal(lines[0]!.includes("[Copy]"), width >= 16);
+			assert.ok(lines.every((line) => visibleWidth(line) === width && !line.includes("\x1b_open-tui:")));
+			if (width < 8) {
+				assert.ok(lines.every((line) => line.includes(panelBg)));
+				continue;
+			}
+			assert.ok(!lines[0]!.includes(panelBg) && !lines[2]!.includes(panelBg));
+			assert.ok(lines[1]!.startsWith(`│${panelBg} x`));
+			assert.ok(lines[1]!.trimEnd().endsWith(" \x1b[49m│"));
+			assert.equal(visibleWidth(lines[1]!.trimEnd()), visibleWidth(lines[0]!.trimEnd()));
+		}
+		const streaming = markdown(source, { isStreaming: true }).render(30);
+		assert.ok(streaming[1]!.includes(panelBg) && !streaming[0]!.includes("[Copy]"));
+		const thinking = markdown(source, { messageType: "assistant-thinking" }).render(30);
+		assert.ok(thinking[0]!.includes("```") && thinking.every((line) => line.includes(panelBg)));
+		const user = markdown(source, { messageType: "user" }).render(30);
+		assert.ok(user[1]!.includes(`${userBg}│`), "restore the bubble after the shaded body");
+	} finally { copy.cleanup(); }
+});
+
+test("a syntax reset restores shading before the next character and trailing padding", () => {
+	const copy = setup("fullscreen", false, panelTheme);
+	try {
+		const highlighted = new Proxy(markdownTheme, {
+			get: (target, key) => key === "highlightCode" ? () => ["\x1b[31ma\x1b[0mb\x1b[49m"] : Reflect.get(target, key),
+		});
+		const lines = new Markdown("```ts\nab\n```", 0, 0, highlighted).render(10);
+		assert.equal(lines[1], `${panelBg}  \x1b[31ma\x1b[0m${panelBg}b\x1b[49m${panelBg}      \x1b[49m`);
+	} finally { copy.cleanup(); }
+});
+
+test("the package entry reads the saved background only in enabled TUI sessions and uninstalls it on reload", async (t) => {
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = temporaryDirectory(t, "open-tui-panel-session-");
+	const config = structuredClone(DEFAULT_CONFIG);
+	config.codeBlockBackground = "on";
+	config.copyButtons = config.header = config.herdrImageGeometry = false;
+	config.footerSegments.gitBranch = config.footerSegments.gitStatus = config.footerSegments.runtime = false;
+	const original = Markdown.prototype.render;
+	for (const [mode, enabled] of [["rpc", true], ["json", true], ["print", true], ["tui", false], ["tui", true]] as const) {
+		assert.ok(saveConfig({ ...config, enabled }));
+		const handlers = new Map<string, Array<(event: unknown, ctx: ExtensionContext) => unknown>>();
+		openTui({
+			events: createEventBus(),
+			on(name: string, fn: (event: unknown, ctx: ExtensionContext) => unknown) {
+				handlers.set(name, [...(handlers.get(name) ?? []), fn]);
+			},
+			registerCommand() {}, registerEntryRenderer() {}, registerToolRenderer() {}, registerMarkdownTransformer() {},
+		} as unknown as ExtensionAPI);
+		const ui = {
+			theme: panelTheme("other", "dark"),
+			setFooter() {}, getEditorComponent() {}, setEditorComponent() {},
+		};
+		let reads = 0;
+		const ctx = { mode, hasUI: mode === "tui" || mode === "rpc", get ui() { reads++; return ui; } } as unknown as ExtensionContext;
+		const emit = async (type: string) => {
+			for (const handler of handlers.get(type) ?? []) await handler({ type, reason: "reload" }, ctx);
+		};
+		try {
+			await emit("session_start");
+			const before = reads;
+			const expected = enabled && mode === "tui";
+			assert.equal(Markdown.prototype.render !== original, expected);
+			assert.equal(markdown(md).render(40).some((line) => line.includes(panelBg)), expected);
+			assert.equal(reads, before, "rendering must not read the session-bound context");
+		} finally { await emit("session_shutdown"); }
+		assert.equal(Markdown.prototype.render, original);
+		assert.ok(markdown(md).render(40).every((line) => !line.includes(panelBg)));
+	}
+});
+
+test("code backgrounds survive missing mouse support and leave changed Markdown APIs alone", () => {
+	const alt = TuiAltScreen.prototype as unknown as { handleMouseEvent?: unknown };
+	const proto = Markdown.prototype as unknown as { renderToken?: unknown };
+	const mouse = alt.handleMouseEvent;
+	const token = proto.renderToken;
+	const render = Markdown.prototype.render;
+	try {
+		alt.handleMouseEvent = undefined;
+		const copy = setup("fullscreen", true, panelTheme);
+		try {
+			const lines = markdown(md).render(40);
+			assert.ok(lines.some((line) => line.includes(panelBg)));
+			assert.ok(lines.every((line) => !line.includes("[Copy]")));
+		} finally { copy.cleanup(); }
+		assert.equal(proto.renderToken, token);
+		proto.renderToken = undefined;
+		const unsupported = setup("regular", true, panelTheme);
+		try { assert.equal(Markdown.prototype.render, render); }
+		finally { unsupported.cleanup(); }
+	} finally {
+		alt.handleMouseEvent = mouse;
+		proto.renderToken = token;
+	}
+});
 
 // Frames, label eligibility, and user-message caches.
 test("frames code blocks with [Copy] embedded in the top border", () => {
@@ -380,7 +526,16 @@ test("cleanup disables render wrappers retained by other extensions", () => {
 	initTheme();
 	const originalMarkdownRender = Markdown.prototype.render;
 	const originalUserRender = UserMessageComponent.prototype.render;
-	const copy = setup();
+	const proto = Markdown.prototype as unknown as { renderToken: (...args: unknown[]) => string[] };
+	const originalToken = proto.renderToken;
+	let stale = false;
+	const copy = setup("fullscreen", true, () => {
+		assert.equal(stale, false, "a retained wrapper read an old session's theme");
+		return panelTheme();
+	});
+	const patchedToken = proto.renderToken;
+	const tokenWrapper = function (this: Markdown, ...args: unknown[]) { return patchedToken.apply(this, args); };
+	proto.renderToken = tokenWrapper;
 	const patchedMarkdownRender = Markdown.prototype.render;
 	const patchedUserRender = UserMessageComponent.prototype.render;
 	const markdownWrapper = function (this: Markdown, width: number) { return patchedMarkdownRender.call(this, width); };
@@ -388,10 +543,13 @@ test("cleanup disables render wrappers retained by other extensions", () => {
 	Markdown.prototype.render = markdownWrapper;
 	UserMessageComponent.prototype.render = userWrapper;
 	try {
+		assert.ok(markdown(md).render(40).some((line) => line.includes(panelBg)));
 		copy.cleanup();
+		stale = true;
+		assert.equal(proto.renderToken, tokenWrapper);
 		assert.equal(Markdown.prototype.render, markdownWrapper, "keep the later extension's wrapper");
 		assert.equal(UserMessageComponent.prototype.render, userWrapper);
-		assert.ok(markdown(md).render(40).every((line) => !line.includes("[Copy]")));
+		assert.ok(markdown(md).render(40).every((line) => !line.includes("[Copy]") && !line.includes(panelBg)));
 		assert.ok(new UserMessageComponent("hello").render(40).every((line) => !line.includes("[Copy]")));
 		const next = setup();
 		try {
@@ -403,6 +561,7 @@ test("cleanup disables render wrappers retained by other extensions", () => {
 	} finally {
 		copy.cleanup();
 		Markdown.prototype.render = originalMarkdownRender;
+		proto.renderToken = originalToken;
 		UserMessageComponent.prototype.render = originalUserRender;
 	}
 });

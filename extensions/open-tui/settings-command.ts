@@ -14,7 +14,10 @@ import {
 	truncateToWidth,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
-import { CURSOR_STYLES, TOOL_VIEW_MODES, type IconMode, type OpenTuiConfig, type SettingsLanguage, type ThinkingPeekLines } from "./config.ts";
+import {
+	CODE_BLOCK_BACKGROUNDS, CURSOR_STYLES, TOOL_VIEW_MODES,
+	type IconMode, type OpenTuiConfig, type SettingsLanguage, type ThinkingPeekLines,
+} from "./config.ts";
 
 interface SettingItem {
 	id: string;
@@ -60,6 +63,7 @@ const COPY = {
 			header: "Custom header",
 			inlineFooter: "Embed footer in border",
 			copyButtons: "Copy buttons (fullscreen)",
+			codeBlockBackground: "Code block background",
 			keepAwake: "Keep awake (Niri)",
 			thinkingPeek: "Thinking peek",
 			toolView: "Tool style",
@@ -93,6 +97,7 @@ const COPY = {
 			costRate: "Effective rate ($/M)",
 		},
 		values: {
+			auto: "Auto",
 			on: "On",
 			off: "Off",
 			thinkingPeek: { off: "Off", one: "1 line", two: "2 lines" },
@@ -126,6 +131,7 @@ const COPY = {
 			header: "自定义顶部栏",
 			inlineFooter: "底栏嵌入边框",
 			copyButtons: "复制按钮（全屏）",
+			codeBlockBackground: "代码块背景",
 			keepAwake: "保持唤醒（Niri）",
 			thinkingPeek: "思考预览",
 			toolView: "工具显示样式",
@@ -159,6 +165,7 @@ const COPY = {
 			costRate: "综合费率（$/M）",
 		},
 		values: {
+			auto: "自动",
 			on: "开启",
 			off: "关闭",
 			thinkingPeek: { off: "关闭", one: "单行", two: "双行" },
@@ -242,6 +249,7 @@ function buildFeaturesItems(config: OpenTuiConfig, copy: SettingsCopy): SettingG
 			items: [
 				{ id: "thinkingPeek", label: copy.labels.thinkingPeek, currentValue: formatThinkingPeekLines(config.thinkingPeek.lines, copy) },
 				{ id: "copyButtons", label: copy.labels.copyButtons, currentValue: flag(config.copyButtons) },
+				{ id: "codeBlockBackground", label: copy.labels.codeBlockBackground, currentValue: copy.values[config.codeBlockBackground] },
 				{ id: "toolView", label: copy.labels.toolView, currentValue: copy.values.toolView[config.toolView.mode] },
 				...(config.toolView.mode !== "native" ? [
 					{ id: "extensionTools", label: `  ${copy.labels.extensionTools}`, currentValue: flag(config.toolView.extensionTools) },
@@ -369,6 +377,10 @@ function handleSettingChange(
 		if (itemId === "header") return { ...config, header: !config.header };
 		if (itemId === "inlineFooter") return { ...config, inlineFooter: !config.inlineFooter };
 		if (itemId === "copyButtons") return { ...config, copyButtons: !config.copyButtons };
+		if (itemId === "codeBlockBackground") {
+			const index = CODE_BLOCK_BACKGROUNDS.indexOf(config.codeBlockBackground);
+			return { ...config, codeBlockBackground: CODE_BLOCK_BACKGROUNDS[(index + 1) % CODE_BLOCK_BACKGROUNDS.length] };
+		}
 		if (itemId === "keepAwake") return { ...config, keepAwake: !config.keepAwake };
 		if (itemId === "settingsLanguage") return toggleLanguage(config);
 		if (itemId === "thinkingPeek") return cycleThinkingPeek(config);

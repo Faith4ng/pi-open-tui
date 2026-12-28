@@ -11,6 +11,8 @@ export const CURSOR_STYLES = ["block", "bar", "barBlink", "underline", "underlin
 export type CursorStyle = (typeof CURSOR_STYLES)[number];
 export const TOOL_VIEW_MODES = ["native", "compact", "minimal"] as const;
 export type ToolViewMode = (typeof TOOL_VIEW_MODES)[number];
+export const CODE_BLOCK_BACKGROUNDS = ["auto", "on", "off"] as const;
+export type CodeBlockBackground = (typeof CODE_BLOCK_BACKGROUNDS)[number];
 
 export type SettingsLanguage = "en" | "zh";
 export type ThinkingPeekLines = 0 | 1 | 2;
@@ -67,6 +69,8 @@ export interface OpenTuiConfig {
 	inlineFooter: boolean;
 	/** Clickable `Copy` labels on code blocks, user messages, and nonempty editor drafts (fullscreen mode only). */
 	copyButtons: boolean;
+	/** Markdown code shading, independent of Copy buttons. Auto keeps the light niri-desktop look. */
+	codeBlockBackground: CodeBlockBackground;
 	/** Use the PTY's actual cell dimensions for inline images in Linux/Herdr. */
 	herdrImageGeometry: boolean;
 	/** Independent Linux/Niri opt-in that suppresses automatic idle lock and screen blanking while the agent works. */
@@ -88,6 +92,7 @@ export const DEFAULT_CONFIG: OpenTuiConfig = {
 	header: true,
 	inlineFooter: false,
 	copyButtons: true,
+	codeBlockBackground: "auto",
 	herdrImageGeometry: true,
 	keepAwake: false,
 	settingsLanguage: "en",
@@ -242,6 +247,9 @@ export function loadConfig(notify?: (msg: string, level: "warning" | "info") => 
 			}
 			if (typeof config.copyButtons !== "boolean") {
 				config.copyButtons = DEFAULT_CONFIG.copyButtons;
+			}
+			if (!CODE_BLOCK_BACKGROUNDS.includes(config.codeBlockBackground)) {
+				config.codeBlockBackground = DEFAULT_CONFIG.codeBlockBackground;
 			}
 			if (typeof config.herdrImageGeometry !== "boolean") {
 				config.herdrImageGeometry = DEFAULT_CONFIG.herdrImageGeometry;

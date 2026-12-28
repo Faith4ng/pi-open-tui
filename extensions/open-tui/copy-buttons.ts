@@ -14,6 +14,8 @@ import {
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
+import { createCodePanel, shadeNativeCode, type CodePanel } from "./code-panels.ts";
+import type { CodeBlockBackground } from "./config.ts";
 import { stripAnsi } from "./utils.ts";
 
 const LABEL = "[Copy]";
@@ -82,9 +84,16 @@ interface UserMessageInternals {
 	handleMouse?(event: TuiMouseEvent): TuiMouseEventResult | undefined;
 }
 
+interface MarkdownPolicy {
+	frame: boolean;
+	label: boolean;
+	userMessage: boolean;
+}
+
 interface MarkdownState {
-	active: boolean;
-	policy?: { frame: boolean; label: boolean };
+	copyActive: boolean;
+	background: CodeBlockBackground;
+	policy?: MarkdownPolicy;
 	source?: readonly string[];
 	lines?: readonly string[];
 	regions: CopyRegion[];
@@ -93,7 +102,7 @@ interface MarkdownState {
 }
 
 /** Set by our Markdown transformer while a transcript Markdown renders. */
-let renderScope: { owner: MarkdownInternals; state: MarkdownState; active: boolean; frame: boolean; label: boolean } | undefined;
+let renderScope: { owner: MarkdownInternals; state: MarkdownState; policy?: MarkdownPolicy } | undefined;
 let press: Press | undefined;
 const regionTargets = new WeakMap<CopyRegion, string>();
 
@@ -103,13 +112,14 @@ const regionTargets = new WeakMap<CopyRegion, string>();
  */
 export function markCopyScope(markdown: string, context: MarkdownTransformContext): string {
 	if (renderScope) {
-		renderScope.frame = renderScope.active && context.messageType !== "assistant-thinking";
-		renderScope.label = renderScope.frame && !context.isStreaming;
+		const frame = renderScope.state.copyActive && context.messageType !== "assistant-thinking";
+		const policy = { frame, label: frame && !context.isStreaming, userMessage: context.messageType === "user" };
 		const previous = renderScope.state.policy;
-		if (previous && (previous.frame !== renderScope.frame || previous.label !== renderScope.label)) {
+		if (previous && (previous.frame !== frame || previous.label !== policy.label || previous.userMessage !== policy.userMessage)) {
 			renderScope.owner.invalidate();
 		}
-		renderScope.state.policy = { frame: renderScope.frame, label: renderScope.label };
+		renderScope.policy = policy;
+		renderScope.state.policy = policy;
 	}
 	return markdown;
 }
@@ -127,6 +137,7 @@ export function renderFramedCode(
 	border: (text: string) => string = theme.codeBlockBorder,
 	marker = "",
 	highlightCache?: Map<string, string[]>,
+	panel?: CodePanel,
 ): string[] {
 	const inner = width - 4;
 	// Reuse pi-tui's per-block highlighting across width changes and block reordering.
@@ -156,7 +167,10 @@ export function renderFramedCode(
 	const fill = Math.max(0, frameWidth - visibleWidth(prefix) - visibleWidth(suffix) - 1);
 	const top = (label === undefined ? marker : "") + border("╭─ ") + theme.codeBlockBorder(`${name} `) + border("─".repeat(fill))
 		+ (label === undefined ? "" : ` ${marker}${label} `) + border("╮");
-	const body = rows.map((row) => border("│ ") + row + " ".repeat(Math.max(0, frameWidth - 4 - visibleWidth(row))) + border(" │"));
+	const body = rows.map((row) => {
+		const padded = row + " ".repeat(Math.max(0, frameWidth - 4 - visibleWidth(row)));
+		return panel ? border("│") + panel(` ${padded} `) + border("│") : border("│ ") + padded + border(" │");
+	});
 	return [top, ...body, border(`╰${"─".repeat(frameWidth - 2)}╯`)];
 }
 
@@ -263,42 +277,46 @@ function patch<T extends object, K extends keyof T>(target: T, key: K, value: T[
 	};
 }
 
-export function installCopyButtons(options: {
+/** Share one Markdown hook; only Copy controls require fullscreen mouse support. */
+export function installCopyButtons(initial: {
 	getTui: () => TUI | undefined;
 	getTheme: () => Theme;
 	isEnabled: () => boolean;
+	getCodeBlockBackground?: () => CodeBlockBackground;
 }): { cleanup: () => void; refresh: () => void; editor?: EditorCopySupport } {
 	const markdownProto = Markdown.prototype as unknown as MarkdownInternals & Record<symbol, unknown>;
 	const userProto = UserMessageComponent.prototype as unknown as UserMessageInternals;
 	const altScreenProto = TuiAltScreen.prototype as unknown as AltScreenInternals;
 
-	const refresh = () => {
+	// Later wrappers may retain our methods. Drop their access to session-bound callbacks on cleanup.
+	let options: typeof initial | undefined = initial;
+	const redraw = (tui: TUI | undefined) => {
 		press = undefined;
-		const tui = options.getTui();
 		tui?.invalidate();
 		tui?.requestRender();
 	};
+	const refresh = () => redraw(options?.getTui());
 	if (markdownProto[PATCH_KEY]) return { cleanup: () => {}, refresh };
 
 	if (typeof markdownProto.render !== "function" || typeof markdownProto.renderToken !== "function"
-		|| typeof markdownProto.invalidate !== "function" || typeof altScreenProto.handleMouseEvent !== "function"
-		|| typeof altScreenProto.createMouseEvent !== "function") {
+		|| typeof markdownProto.invalidate !== "function") {
 		return { cleanup: () => {}, refresh };
 	}
-	let installed = true;
-	const active = () => installed && options.isEnabled() && options.getTui()?.mode === "fullscreen";
+	const canCopy = typeof altScreenProto.handleMouseEvent === "function" && typeof altScreenProto.createMouseEvent === "function";
+	const active = () => canCopy && options !== undefined && options.isEnabled() && options.getTui()?.mode === "fullscreen";
 	let markdownRegions = new WeakMap<object, MarkdownState>();
 	let userRegions = new WeakMap<object, { region: CopyRegion; source: readonly string[]; label: string; width: number; lines: readonly string[] }>();
 	const markerPrefix = `${MARKER_PREFIX}${randomUUID()}:`;
 	const markerPattern = new RegExp(`${markerPrefix}(\\d+):([01])\x07`, "g");
 	const copy = (text: string) => {
+		if (!options) return;
 		const tui = options.getTui();
 		const flash = (message: string) => {
-			if (installed && tui === options.getTui() && tui instanceof TuiAltScreen) tui.flash(message);
+			if (tui === options?.getTui() && tui instanceof TuiAltScreen) tui.flash(message);
 		};
 		copyToClipboard(text).then(() => flash("Copied!"), () => flash("Copy failed"));
 	};
-	const label = () => options.getTheme().fg("muted", LABEL);
+	const label = (theme: Theme) => theme.fg("muted", LABEL);
 
 	const originalRender = markdownProto.render;
 	const originalRenderToken = markdownProto.renderToken;
@@ -307,11 +325,12 @@ export function installCopyButtons(options: {
 	const originalUserMouse = userProto.handleMouse;
 	const originalAltScreenMouse = altScreenProto.handleMouseEvent;
 
-	const restores = [
+	const restores: Array<() => void> = [];
+	if (canCopy) restores.push(
 		patch(altScreenProto, "handleMouseEvent", function (this: AltScreenInternals, raw) {
 			// Pi's stable TUI Proxy binds methods to the real renderer and forwards fields.
 			// The child list identifies that renderer, even when mode switches reuse a terminal.
-			if (!active() || this.children !== options.getTui()?.children) {
+			if (!active() || this.children !== options?.getTui()?.children) {
 				press = undefined;
 				return originalAltScreenMouse.call(this, raw);
 			}
@@ -339,52 +358,57 @@ export function installCopyButtons(options: {
 			}
 			return originalAltScreenMouse.call(this, raw);
 		}),
+	);
+	restores.push(
 		patch(markdownProto, "renderToken", function (this: MarkdownInternals, token, width, nextTokenType, styleContext) {
 			const scope = renderScope;
-			if (!installed || !scope?.active || scope.owner !== this || token.type !== "code") {
+			if (!options || !scope || scope.owner !== this || token.type !== "code"
+				|| (!scope.state.copyActive && scope.state.background === "off")) {
 				return originalRenderToken.call(this, token, width, nextTokenType, styleContext);
 			}
-			const showLabel = scope.label && width >= MIN_FRAME_WIDTH + LABEL.length + 2;
-			const id = scope.state.nextId++;
-			const marker = `${markerPrefix}${id}:${showLabel ? 1 : 0}\x07`;
-			let lines: string[];
-			if (scope.frame && width >= MIN_FRAME_WIDTH) {
-				const theme = options.getTheme();
+			const theme = options.getTheme();
+			const panel = createCodePanel(scope.state.background, theme, scope.policy?.userMessage === true);
+			const showLabel = scope.policy?.label === true && width >= MIN_FRAME_WIDTH + LABEL.length + 2;
+			let marker = "";
+			if (scope.state.copyActive) {
+				// Even unlabeled occurrences count toward the current source ordinal.
+				const id = scope.state.nextId++;
+				marker = `${markerPrefix}${id}:${showLabel ? 1 : 0}\x07`;
+				scope.state.descriptors.set(id, { text: token.text, label: showLabel });
+			}
+			if (scope.policy?.frame && width >= MIN_FRAME_WIDTH) {
 				const highlightCache = this.blockHighlightedCode instanceof Map ? this.blockHighlightedCode : undefined;
-				lines = renderFramedCode(this.theme, token.text, token.lang, width, showLabel ? label() : undefined,
-					(text) => theme.fg("borderMuted", text), marker, highlightCache);
+				const lines = renderFramedCode(this.theme, token.text, token.lang, width, showLabel ? label(theme) : undefined,
+					(text) => theme.fg("borderMuted", text), marker, highlightCache, panel);
 				// Same spacing rule as Pi's own code-block rendering.
 				if (nextTokenType && nextTokenType !== "space") lines.push("");
-			} else {
-				lines = originalRenderToken.call(this, token, width, nextTokenType, styleContext);
-				// Unlabeled occurrences still count toward the current source ordinal.
-				lines[0] = marker + (lines[0] ?? "");
+				return lines;
 			}
-			scope.state.descriptors.set(id, { text: token.text, label: showLabel });
-			return lines;
+			const native = originalRenderToken.call(this, token, width, nextTokenType, styleContext);
+			const lines = panel ? shadeNativeCode(native, width, panel) : native;
+			return marker ? [marker + (lines[0] ?? ""), ...lines.slice(1)] : lines;
 		}),
 		patch(markdownProto, "render", function (this: MarkdownInternals, width) {
-			if (!installed) return originalRender.call(this, width);
+			if (!options) return originalRender.call(this, width);
 			const enabled = active();
-			const previous = markdownRegions.get(this);
-			const state: MarkdownState = previous ?? { active: enabled, regions: [], descriptors: new Map(), nextId: 0 };
-			if (!previous) {
-				markdownRegions.set(this, state);
-				// A component may already have cached native fences before this installation.
-				this.invalidate();
-			} else if (state.active !== enabled) {
+			const background = options.getCodeBlockBackground?.() ?? "auto";
+			let state = markdownRegions.get(this);
+			if (!state || state.copyActive !== enabled || state.background !== background) {
+				// Native fences or frames may already be cached, including before installation.
 				this.invalidate();
 				cancelStalePress(this, []);
-				state.active = enabled;
-				state.policy = undefined;
+				state = { copyActive: enabled, background, regions: [], descriptors: new Map(), nextId: state?.nextId ?? 0 };
+				markdownRegions.set(this, state);
 			}
 			const run = () => {
 				const outer = renderScope;
-				renderScope = { owner: this, state, active: enabled, frame: false, label: false };
+				renderScope = { owner: this, state };
 				try { return originalRender.call(this, width); }
 				finally { renderScope = outer; }
 			};
 			try {
+				// Background-only renders have no Copy markers to resolve or remove.
+				if (!enabled) return run();
 				let nativeLines = run();
 				if (state.source === nativeLines && state.lines) return state.lines;
 				// A retained native block can outlive its description after a renderer change.
@@ -445,6 +469,8 @@ export function installCopyButtons(options: {
 				throw error;
 			}
 		}),
+	);
+	if (canCopy) restores.push(
 		patch(markdownProto, "handleMouse", function (this: MarkdownInternals, event) {
 			if (!active()) {
 				cancelStalePress(this, []);
@@ -454,7 +480,7 @@ export function installCopyButtons(options: {
 			return handleCopyMouse(this, regions, event, copy) ?? originalMarkdownMouse?.call(this, event);
 		}),
 		patch(userProto, "render", function (this: UserMessageInternals, width) {
-			if (!installed) return originalUserRender.call(this, width);
+			if (!options) return originalUserRender.call(this, width);
 			const nativeLines = originalUserRender.call(this, width);
 			const pad = typeof this.outputPad === "number" ? this.outputPad : 1;
 			const col = width - pad - LABEL.length;
@@ -466,7 +492,7 @@ export function installCopyButtons(options: {
 			// The last row is the bubble's bottom padding, so the label never shares a row with a code-block label.
 			const row = nativeLines.length - 1;
 			const theme = options.getTheme();
-			const button = theme.bg("userMessageBg", label());
+			const button = theme.bg("userMessageBg", label(theme));
 			const cached = userRegions.get(this);
 			if (cached && cached.source === nativeLines && cached.label === button && cached.width === width
 				&& cached.region.row === row && cached.region.col === col && cached.region.text === this.text) {
@@ -490,28 +516,29 @@ export function installCopyButtons(options: {
 			const region = userRegions.get(this)?.region;
 			return handleCopyMouse(this, region ? [region] : [], event, copy) ?? originalUserMouse?.call(this, event);
 		}),
-	];
+	);
 	markdownProto[PATCH_KEY] = true;
 	refresh();
 
 	return {
 		cleanup: () => {
-			if (!installed) return;
-			installed = false;
+			if (!options) return;
+			const previous = options;
+			options = undefined;
 			for (const restore of restores) restore();
 			delete markdownProto[PATCH_KEY];
 			press = undefined;
 			markdownRegions = new WeakMap();
 			userRegions = new WeakMap();
 			try {
-				refresh();
+				redraw(previous.getTui());
 			} catch {
 				// The TUI may already be stopping during shutdown.
 			}
 		},
 		refresh,
-		editor: typeof altScreenProto.dispatchMouseToLayout === "function" ? {
-			label: () => active() ? label() : undefined,
+		editor: canCopy && typeof altScreenProto.dispatchMouseToLayout === "function" ? {
+			label: () => active() && options ? label(options.getTheme()) : undefined,
 			copy: (text) => { if (active()) copy(text); },
 			updateRegion: (owner, region) => cancelStalePress(owner, active() && region ? [region] : []),
 		} : undefined,

@@ -170,10 +170,12 @@ export default function (pi: ExtensionAPI) {
 				() => copyButtons?.editor,
 			);
 			cleanupSpacing = installSessionSpacing(() => editor?.getTui());
+			const ui = ctx.ui;
 			copyButtons = installCopyButtons({
 				getTui: editor.getTui,
-				getTheme: () => ctx.ui.theme,
+				getTheme: () => ui.theme,
 				isEnabled: () => config.copyButtons,
+				getCodeBlockBackground: () => config.codeBlockBackground,
 			});
 			toolGrouping = installToolGrouping({
 				getTui: editor.getTui,
@@ -474,7 +476,8 @@ export default function (pi: ExtensionAPI) {
 			const runtimeEnabled = newConfig.enabled && newConfig.footerSegments.runtime;
 			const cursorStyleChanged = config.cursorStyle !== newConfig.cursorStyle;
 			const headerChanged = config.header !== newConfig.header;
-			const copyButtonsChanged = config.copyButtons !== newConfig.copyButtons;
+			const markdownChanged = config.copyButtons !== newConfig.copyButtons
+				|| config.codeBlockBackground !== newConfig.codeBlockBackground;
 			const toolGroupingChanged = config.enabled !== newConfig.enabled
 				|| config.toolView.mode !== newConfig.toolView.mode
 				|| config.icons.mode !== newConfig.icons.mode;
@@ -509,7 +512,7 @@ export default function (pi: ExtensionAPI) {
 				cleanupHeader?.();
 				cleanupHeader = newConfig.header ? installHeader(pi, lastCtx) : undefined;
 			}
-			if (copyButtonsChanged) copyButtons?.refresh();
+			if (markdownChanged) copyButtons?.refresh();
 			if (toolGroupingChanged) toolGrouping?.refresh();
 			if (lastCtx) {
 				pendingUiChange = getPendingUiChange(newConfig.enabled, active);

@@ -64,6 +64,7 @@ Settings are saved to `open-tui.json` in Pi's agent directory (`~/.pi/agent` by 
 | Header & settings language | General → Interface | Header on, English |
 | Thinking peek | General → Messages & tools | 1 line |
 | Copy buttons (fullscreen) | General → Messages & tools | On (fullscreen only) |
+| Code block background | General → Messages & tools | Auto |
 | Tool style | General → Messages & tools | Native |
 | Embed footer in border | General → Footer | Off |
 | Keep awake (Niri) | General → Desktop | Off |
@@ -161,6 +162,14 @@ In fullscreen mode (`tuiMode: "fullscreen"`), completed code blocks get a rounde
 - **Input drafts** — Any nonempty draft in a compatible editor also gets a `[Copy]` button in an open gap along the bottom border (falling back to the top border if needed). It copies the full draft—including expanded folded pastes—without moving your cursor or stealing focus, and hides automatically when the border doesn't have enough room.
 
 Toggle this feature under **General → Messages & tools → Copy buttons (fullscreen)**. Width thresholds and renderer details are covered in [copy-button behavior](./docs/implementation.md#copy-button-behavior).
+
+### Code block background
+
+Under **General → Messages & tools → Code block background**, **Auto** (default) shades code blocks only with the light `niri-desktop` theme. Choose **On** to use the current theme's `selectedBg` with any theme, or **Off** to remove the shading. The setting follows **Enable Open TUI** and works with or without **Copy buttons**.
+
+Native code blocks fill the available content width. Rounded frames shade only the body inside the border. Neither style changes the copied source text.
+
+Migrating from `desktop-panels`? Disable the standalone extension in `pi config` before loading the updated package, then run `/reload`.
 
 ### Keep awake (Niri)
 

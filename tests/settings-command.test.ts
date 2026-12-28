@@ -316,8 +316,8 @@ test("supports localized settings and keyboard shortcuts", async () => {
 
 test("configures inline footer from General settings", async () => {
 	const settings = await openSettings();
-	// Headers are skipped: Enable Open TUI → Custom header → Settings language → Thinking peek → Copy buttons → Tool style → Embed footer in border.
-	settings.press("\x1b[B", 6);
+	// Headers are skipped: Enable Open TUI → Custom header → Settings language → Thinking peek → Copy buttons → Code block background → Tool style → Embed footer in border.
+	settings.press("\x1b[B", 7);
 	assert.match(selectedLine(settings.component), /Embed footer in border/);
 	settings.component.handleInput(" ");
 	assert.equal(settings.getConfig().inlineFooter, true);
@@ -329,8 +329,7 @@ test("toggles Niri keep awake from General settings and preserves it in saved co
 	process.env.PI_CODING_AGENT_DIR = agentDir;
 	const settings = await openSettings();
 	assert.equal(settings.getConfig().keepAwake, false);
-	// Headers are skipped: Enable Open TUI → Custom header → Settings language → Thinking peek → Copy buttons → Tool style → Embed footer in border → Keep awake (Niri).
-	settings.press("\x1b[B", 7);
+	settings.press("\x1b[B", 8);
 	assert.match(selectedLine(settings.component), /Keep awake \(Niri\).*Off/);
 	settings.component.handleInput(" ");
 	assert.deepEqual(settings.getConfig(), { ...DEFAULT_CONFIG, keepAwake: true });
@@ -347,7 +346,7 @@ test("toggles Niri keep awake from General settings and preserves it in saved co
 	const zhConfig = structuredClone(DEFAULT_CONFIG);
 	zhConfig.settingsLanguage = "zh";
 	const zhSettings = await openSettings(zhConfig);
-	zhSettings.press("\x1b[B", 7);
+	zhSettings.press("\x1b[B", 8);
 	assert.match(selectedLine(zhSettings.component), /保持唤醒（Niri）.*关闭/);
 	zhSettings.component.handleInput("\r");
 	assert.equal(zhSettings.getConfig().keepAwake, true);
@@ -364,12 +363,29 @@ test("toggles copy buttons from General settings", async () => {
 	assert.equal(settings.getConfig().copyButtons, false);
 });
 
+test("cycles and persists code block backgrounds independently of fullscreen Copy", async (t) => {
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = temporaryDirectory(t, "open-tui-background-");
+	for (const settingsLanguage of ["en", "zh"] as const) {
+		const settings = await openSettings({ ...DEFAULT_CONFIG, settingsLanguage, copyButtons: false });
+		settings.press("\x1b[B", 5);
+		assert.match(selectedLine(settings.component), settingsLanguage === "en" ? /Code block background.*Auto/ : /代码块背景.*自动/);
+		for (const [mode, en, zh] of [["on", "On", "开启"], ["off", "Off", "关闭"], ["auto", "Auto", "自动"]] as const) {
+			settings.press(" ");
+			assert.ok(selectedLine(settings.component).trimEnd().endsWith(settingsLanguage === "en" ? en : zh));
+			assert.equal(settings.getConfig().codeBlockBackground, mode);
+			assert.equal(settings.getConfig().copyButtons, false);
+			assert.equal(saveConfig(settings.getConfig()), true);
+			assert.equal(loadConfig().codeBlockBackground, mode);
+		}
+	}
+});
+
 test("cycles tool styles and keeps extension settings when the native style hides them", async () => {
 	const config = structuredClone(DEFAULT_CONFIG);
 	config.toolView.exclude = ["subagent_wait"];
 	const settings = await openSettings(config);
-	// Enable Open TUI → Custom header → Settings language → Thinking peek → Copy buttons (fullscreen) → Tool style
-	settings.press("\x1b[B", 5);
+	settings.press("\x1b[B", 6);
 	assert.match(selectedLine(settings.component), /Tool style.*Native/);
 	settings.press(" ");
 	assert.match(selectedLine(settings.component), /Compact/);
@@ -391,7 +407,7 @@ test("cycles tool styles and keeps extension settings when the native style hide
 	const zhConfig = structuredClone(DEFAULT_CONFIG);
 	zhConfig.settingsLanguage = "zh";
 	const zhSettings = await openSettings(zhConfig);
-	zhSettings.press("\x1b[B", 5);
+	zhSettings.press("\x1b[B", 6);
 	assert.match(selectedLine(zhSettings.component), /工具显示样式.*原生/);
 	zhSettings.press(" ");
 	assert.match(selectedLine(zhSettings.component), /精简/);
@@ -822,6 +838,7 @@ test("normalizes invalid settings values", (t) => {
 		header: "no",
 		inlineFooter: "yes",
 		copyButtons: "no",
+		codeBlockBackground: true,
 		thinkingPeek: { lines: 9 },
 		toolView: { mode: "hidden", extensionTools: "yes", exclude: ["keep", 1, null] },
 		footerSegments: { extensionStatusesInMainRow: "yes" },
@@ -834,6 +851,7 @@ test("normalizes invalid settings values", (t) => {
 	assert.equal(loaded.header, true);
 	assert.equal(loaded.inlineFooter, false);
 	assert.equal(loaded.copyButtons, true);
+	assert.equal(loaded.codeBlockBackground, "auto");
 	assert.equal(loaded.thinkingPeek.lines, 1);
 	assert.deepEqual(loaded.toolView, { mode: "native", extensionTools: false, exclude: ["keep"] });
 	assert.equal(loaded.footerSegments.extensionStatusesInMainRow, false);

@@ -519,7 +519,7 @@ test("restores saved telemetry settings before session_start", async () => {
 			{ icons: { mode: "ascii" }, telemetry: { tps: false, ttft: false } },
 		]) {
 			await writeFile(join(agentDir, "open-tui.json"), JSON.stringify(settings));
-			let renderer: ((entry: { data: unknown }, options: { expanded: boolean }, theme: Theme) => Text | undefined) | undefined;
+			let renderer: ((entry: { data: unknown }, options: { expanded: boolean }, theme: Theme) => ReturnType<typeof renderTurnTelemetryEntry>) | undefined;
 			const pi = {
 				registerEntryRenderer(_type: string, callback: typeof renderer) { renderer = callback; },
 				on() {},

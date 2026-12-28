@@ -7,6 +7,7 @@ import { AssistantMessageComponent, getMarkdownTheme, initTheme } from "@earendi
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { Markdown, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { theme } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import type { CodeBlockBackground } from "../extensions/open-tui/config.ts";
 import { installCopyButtons, markCopyScope } from "../extensions/open-tui/copy-buttons.ts";
 import { stripAnsi } from "../extensions/open-tui/utils.ts";
 import {
@@ -75,6 +76,32 @@ test("real Markdown keeps each cached, new, and duplicate occurrence paired with
 			component.setText(blockA + "\n" + "extra ".repeat(update));
 			assert.equal(check(component, [textA]).state.descriptorCount, 1, "obsolete descriptions must be released");
 		}
+	} finally { copy.cleanup(); }
+});
+
+test("changing backgrounds keeps cached Copy targets and original tabs, even with nested and repeated code", () => {
+	let mode: CodeBlockBackground = "auto";
+	const { tui, copy, enable } = setup(() => mode);
+	const { component } = markdown(nestedCode);
+	tui.addChild(component);
+	try {
+		const bg = theme.getBgAnsi("selectedBg");
+		const plain = check(component, nestedText);
+		assert.ok(plain.lines.every((line) => !line.includes(bg)));
+		mode = "on";
+		copy.refresh();
+		const shaded = check(component, nestedText);
+		assert.ok(shaded.lines.some((line) => line.includes(bg)));
+		assert.deepEqual(shaded.lines.map(stripAnsi), plain.lines.map(stripAnsi));
+		assert.deepEqual(shaded.state.regions, plain.state.regions);
+		assert.strictEqual(check(component, nestedText).lines, shaded.lines);
+		enable(false);
+		const fences = check(component, []).lines;
+		assert.ok(fences.some((line) => line.includes(bg) && line.includes("```")));
+		mode = "off";
+		assert.ok(check(component, []).lines.every((line) => !line.includes(bg)));
+		enable(true);
+		assert.deepEqual(check(component, nestedText).lines, plain.lines);
 	} finally { copy.cleanup(); }
 });
 
