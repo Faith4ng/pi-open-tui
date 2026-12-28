@@ -12,5 +12,5 @@
     "lib": ["ES2022"],
     "types": ["node"]
   },
-  "include": ["extensions/**/*.ts", "tests/**/*.ts"]
+  "include": ["index.ts", "extensions/**/*.ts", "tests/**/*.ts"]
 }

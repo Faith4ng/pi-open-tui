@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { ScrollView } from "@earendil-works/pi-tui";
 import { DEFAULT_CONFIG } from "../extensions/open-tui/config.ts";
-import openTui from "../extensions/open-tui/index.ts";
+import openTui from "../index.ts";
 import {
 	createTurnTelemetryEntryData,
 	estimateDeltaTokens,

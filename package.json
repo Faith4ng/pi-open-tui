@@ -18,6 +18,7 @@
   ],
   "license": "MIT",
   "files": [
+    "index.ts",
     "extensions/",
     "docs/",
     "assets/",
@@ -32,7 +33,7 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/open-tui/index.ts"
+      "./index.ts"
     ],
     "image": "https://raw.githubusercontent.com/OldSuns/pi-open-tui/main/assets/preview_dashboard_1.png"
   },
