@@ -1,5 +1,6 @@
 import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
+import { findContainerContaining, isOneLineSpacer } from "./tui-spacing.ts";
 import {
 	center,
 	collectPiCommandNames,
@@ -129,7 +130,39 @@ export class OpenTuiHeader implements Component {
 	invalidate(): void {}
 }
 
+function removeLeadingHeaderSpacer(tui: TUI | undefined, header: OpenTuiHeader | undefined): () => void {
+	if (!tui || !header) return () => {};
+	const container = findContainerContaining(tui, header);
+	if (!container) return () => {};
+	const spacerIndex = container.children.indexOf(header) - 1;
+	if (spacerIndex < 0) return () => {};
+	const spacer = container.children[spacerIndex];
+	if (!spacer || !isOneLineSpacer(spacer)) return () => {};
+	container.children.splice(spacerIndex, 1);
+	tui.requestRender();
+	let restored = false;
+	return () => {
+		if (restored) return;
+		restored = true;
+		if (container.children.includes(spacer)) return;
+		const current = container.children[spacerIndex];
+		if (current && isOneLineSpacer(current)) return;
+		container.children.splice(Math.min(spacerIndex, container.children.length), 0, spacer);
+		tui.requestRender();
+	};
+}
+
 export function installHeader(pi: ExtensionAPI, ctx: ExtensionContext): () => void {
-	ctx.ui.setHeader((tui) => new OpenTuiHeader(pi, ctx, tui));
-	return () => ctx.ui.setHeader(undefined);
+	let tui: TUI | undefined;
+	let header: OpenTuiHeader | undefined;
+	ctx.ui.setHeader((headerTui) => {
+		tui = headerTui;
+		header = new OpenTuiHeader(pi, ctx, headerTui);
+		return header;
+	});
+	const restoreSpacer = removeLeadingHeaderSpacer(tui, header);
+	return () => {
+		restoreSpacer();
+		ctx.ui.setHeader(undefined);
+	};
 }

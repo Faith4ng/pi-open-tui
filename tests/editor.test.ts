@@ -17,9 +17,10 @@ import {
 	type ExtensionContext,
 	type KeybindingsManager,
 } from "@earendil-works/pi-coding-agent";
-import { Container, TuiMainScreen, type EditorComponent, type EditorTheme, type Terminal, type TUI, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
+import { Container, Spacer, Text, TuiMainScreen, type EditorComponent, type EditorTheme, type Terminal, type TUI, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { decorateOpenTuiEditor, installEditor, repaintAfterStreamWrites, type InlineFooterRenderer } from "../extensions/open-tui/editor.ts";
-import { OpenTuiHeader } from "../extensions/open-tui/header.ts";
+import { installHeader, OpenTuiHeader } from "../extensions/open-tui/header.ts";
+import { installSessionSpacing } from "../extensions/open-tui/tui-spacing.ts";
 import type { CursorStyle } from "../extensions/open-tui/config.ts";
 import type { EditorCopySupport } from "../extensions/open-tui/copy-buttons.ts";
 import { installRealCopyButtons } from "./fixtures/copy-test-helpers.ts";
@@ -1023,6 +1024,103 @@ test("sanitizes header cwd, model, and command names in raw rendered output", (t
 	assert.ok(raw.includes("openai/gpt-5"), `model missing from header:\n${raw}`);
 	assert.ok(raw.includes("/tmp/my  proj/"), `cwd spaces or text missing from header:\n${raw}`);
 	assert.ok(!raw.includes("Y2xpcA=="), `OSC payload leaked in header:\n${raw}`);
+});
+
+test("removes the extra blank row above the installed header and restores it on cleanup", () => {
+	const headerContainer = new Container();
+	const leading = new Spacer(1);
+	const trailing = new Spacer(1);
+	const builtIn = new Text("Built-in header", 1, 0);
+	headerContainer.addChild(leading);
+	headerContainer.addChild(builtIn);
+	headerContainer.addChild(trailing);
+	const documentContainer = new Container();
+	documentContainer.addChild(headerContainer);
+	documentContainer.addChild(new Container());
+	documentContainer.addChild(new Container());
+	let renderRequests = 0;
+	const hostTui = { children: [documentContainer], requestRender() { renderRequests++; } } as unknown as TUI;
+	type HeaderFactory = NonNullable<Parameters<ExtensionContext["ui"]["setHeader"]>[0]>;
+	let customHeader: ReturnType<HeaderFactory> | undefined;
+	const ctx = {
+		cwd: process.cwd(),
+		model: { provider: "openai", id: "gpt-5" },
+		ui: {
+			theme: {
+				fg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			},
+			setHeader(factory: HeaderFactory | undefined) {
+				const current = customHeader ?? builtIn;
+				const index = headerContainer.children.indexOf(current);
+				if (factory) {
+					customHeader = factory(hostTui, {} as Parameters<HeaderFactory>[1]);
+					if (index !== -1) headerContainer.children[index] = customHeader;
+					else headerContainer.children.unshift(customHeader);
+				} else {
+					customHeader = undefined;
+					if (index !== -1) headerContainer.children[index] = builtIn;
+				}
+			},
+		},
+	} as unknown as ExtensionContext;
+	const cleanup = installHeader({
+		getCommands: () => [],
+		getThinkingLevel: () => "off",
+	} as unknown as ExtensionAPI, ctx);
+	assert.ok(customHeader);
+	assert.deepEqual(headerContainer.children, [customHeader, trailing]);
+	assert.ok(stripAnsi(headerContainer.render(80)[0] ?? "").trim().startsWith("╭"));
+	cleanup();
+	assert.equal(customHeader, undefined);
+	assert.deepEqual(headerContainer.children, [leading, builtIn, trailing]);
+	assert.ok(renderRequests >= 2);
+});
+
+test("keeps one blank row between loaded resources and Pi's new-session notice", () => {
+	class NoticeText extends Text {
+		build = () => "\x1b[35m✓ New session started\x1b[39m";
+		render(width: number): readonly string[] {
+			this.setText(this.build());
+			return super.render(width);
+		}
+	}
+	const headerContainer = new Container();
+	const loadedResources = new Container();
+	const chatContainer = new Container();
+	const documentContainer = new Container();
+	documentContainer.addChild(headerContainer);
+	documentContainer.addChild(loadedResources);
+	documentContainer.addChild(chatContainer);
+	const hostTui = { children: [documentContainer], requestRender() {} } as unknown as TUI;
+	loadedResources.addChild(new Text("[Extensions]\n  open-tui", 0, 0));
+	loadedResources.addChild(new Spacer(1));
+	const cleanup = installSessionSpacing(() => hostTui);
+	const notice = new NoticeText("", 1, 1);
+	chatContainer.addChild(new Spacer(1));
+	chatContainer.addChild(notice);
+	assert.deepEqual(chatContainer.children, [notice]);
+	assert.equal(loadedResources.children.length, 1);
+	const lines = documentContainer.render(60).map(stripAnsi);
+	const noticeIndex = lines.findIndex((line) => line.includes("New session started"));
+	assert.ok(noticeIndex > 0);
+	let contentIndex = noticeIndex - 1;
+	while (contentIndex >= 0 && (lines[contentIndex] ?? "").trim() === "") contentIndex--;
+	assert.match(lines[contentIndex] ?? "", /open-tui/);
+	assert.equal(noticeIndex - contentIndex - 1, 1);
+
+	chatContainer.addChild(new Spacer(1));
+	chatContainer.addChild(new Text("hello", 0, 0));
+	assert.equal(chatContainer.children.length, 3);
+	cleanup();
+	assert.equal(Object.hasOwn(chatContainer, "addChild"), false);
+	const spacer = new Spacer(1);
+	const secondNotice = new NoticeText("", 1, 1);
+	chatContainer.addChild(spacer);
+	chatContainer.addChild(secondNotice);
+	assert.equal(chatContainer.children.at(-2), spacer);
+	assert.equal(chatContainer.children.at(-1), secondNotice);
+	cleanup();
 });
 
 // Stream-write contract and repaint cleanup.

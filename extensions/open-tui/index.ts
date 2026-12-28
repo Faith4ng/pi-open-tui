@@ -12,6 +12,7 @@ import { installHerdrImageGeometry, registerImageGeometryCommand } from "./image
 import { installKeepAwake } from "./keep-awake/index.ts";
 import { readRuntimeInfo } from "./runtime.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
+import { installSessionSpacing } from "./tui-spacing.ts";
 import { registerSettingsCommand } from "./settings-command.ts";
 import {
 	createTurnTelemetryEntryData,
@@ -70,6 +71,7 @@ export default function (pi: ExtensionAPI) {
 	let workingTimer: ReturnType<typeof setInterval> | undefined;
 	let cleanupHeader: (() => void) | undefined;
 	let cleanupFooter: (() => void) | undefined;
+	let cleanupSpacing: (() => void) | undefined;
 	let cleanupImageGeometry: (() => void) | undefined;
 	let editor: ReturnType<typeof installEditor> | undefined;
 	let copyButtons: ReturnType<typeof installCopyButtons> | undefined;
@@ -167,6 +169,7 @@ export default function (pi: ExtensionAPI) {
 				},
 				() => copyButtons?.editor,
 			);
+			cleanupSpacing = installSessionSpacing(() => editor?.getTui());
 			copyButtons = installCopyButtons({
 				getTui: editor.getTui,
 				getTheme: () => ctx.ui.theme,
@@ -196,6 +199,8 @@ export default function (pi: ExtensionAPI) {
 			cleanupImageGeometry = undefined;
 			cleanupHeader?.();
 			cleanupFooter?.();
+			cleanupSpacing?.();
+			cleanupSpacing = undefined;
 			toolGrouping?.cleanup();
 			copyButtons?.cleanup();
 			editor?.cleanup();
