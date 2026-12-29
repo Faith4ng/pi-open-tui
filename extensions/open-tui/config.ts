@@ -62,6 +62,14 @@ export interface ToolViewConfig {
 	exclude: string[];
 }
 
+export interface SystemThemeConfig {
+	enabled: boolean;
+	/** Theme name used in light mode. */
+	lightTheme: string;
+	/** Theme name used in dark mode. */
+	darkTheme: string;
+}
+
 export interface OpenTuiConfig {
 	enabled: boolean;
 	/** Override Pi's header with the open-tui header. When false, the header slot is left to Pi or another extension. */
@@ -73,6 +81,8 @@ export interface OpenTuiConfig {
 	codeBlockBackground: CodeBlockBackground;
 	/** Use the PTY's actual cell dimensions for inline images in Linux/Herdr. */
 	herdrImageGeometry: boolean;
+	/** Follow the OS light/dark appearance and switch Pi's active theme in memory. */
+	systemTheme: SystemThemeConfig;
 	/** Independent Linux/Niri opt-in that suppresses automatic idle lock and screen blanking while the agent works. */
 	keepAwake: boolean;
 	settingsLanguage: SettingsLanguage;
@@ -94,6 +104,11 @@ export const DEFAULT_CONFIG: OpenTuiConfig = {
 	copyButtons: true,
 	codeBlockBackground: "auto",
 	herdrImageGeometry: true,
+	systemTheme: {
+		enabled: false,
+		lightTheme: "light",
+		darkTheme: "dark",
+	},
 	keepAwake: false,
 	settingsLanguage: "en",
 	cursorStyle: "block",
@@ -253,6 +268,19 @@ export function loadConfig(notify?: (msg: string, level: "warning" | "info") => 
 			}
 			if (typeof config.herdrImageGeometry !== "boolean") {
 				config.herdrImageGeometry = DEFAULT_CONFIG.herdrImageGeometry;
+			}
+			if (typeof config.systemTheme !== "object" || config.systemTheme === null || Array.isArray(config.systemTheme)) {
+				config.systemTheme = structuredClone(DEFAULT_CONFIG.systemTheme);
+			} else {
+				const systemTheme = config.systemTheme as Partial<Record<keyof SystemThemeConfig, unknown>>;
+				if (typeof systemTheme.enabled !== "boolean") systemTheme.enabled = DEFAULT_CONFIG.systemTheme.enabled;
+				systemTheme.lightTheme = typeof systemTheme.lightTheme === "string" && systemTheme.lightTheme.trim()
+					? systemTheme.lightTheme.trim()
+					: DEFAULT_CONFIG.systemTheme.lightTheme;
+				systemTheme.darkTheme = typeof systemTheme.darkTheme === "string" && systemTheme.darkTheme.trim()
+					? systemTheme.darkTheme.trim()
+					: DEFAULT_CONFIG.systemTheme.darkTheme;
+				config.systemTheme = systemTheme as SystemThemeConfig;
 			}
 			if (typeof config.keepAwake !== "boolean") {
 				config.keepAwake = DEFAULT_CONFIG.keepAwake;

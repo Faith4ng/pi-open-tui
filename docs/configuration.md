@@ -22,7 +22,7 @@ Run `/open-tui` to configure the extension interactively. Options are grouped in
 | Tab | Sections |
 | --- | --- |
 | General | Extension, Interface, Messages & tools, Footer, Desktop |
-| Appearance | Icons, Editor |
+| Appearance | Icons, Editor, Theme |
 | Footer | Basics, Git, Live status, Usage, Other |
 | Run stats | Enable run stats (standalone master switch), Metrics |
 
@@ -46,6 +46,9 @@ A few behaviors worth noting:
 | `copyButtons` | `true` | Shows `[Copy]` buttons on code blocks, user messages, and nonempty input drafts in fullscreen mode |
 | `codeBlockBackground` | `"auto"` | Shade Markdown code blocks with `selectedBg`: `"auto"` only for light `niri-desktop`, `"on"` for all themes, `"off"` for none. Independent of `copyButtons`; see [rendering details](./implementation.md#code-block-background) |
 | `herdrImageGeometry` | `true` | Corrects inline image proportions in Herdr on Linux *(JSON-only)* |
+| `systemTheme.enabled` | `false` | Follow the Windows app light/dark mode and switch Pi's active theme |
+| `systemTheme.lightTheme` | `"light"` | Theme name to use in light mode *(JSON-only)* |
+| `systemTheme.darkTheme` | `"dark"` | Theme name to use in dark mode *(JSON-only)* |
 | `keepAwake` | `false` | Independent opt-in available only to Linux/Niri Pi processes with a user D-Bus session. Uses Python 3 and the existing `libsystemd` library to suppress automatic idle lock and screen blanking while the agent works; releases on final settlement or shutdown. Never writes footer status or changes desktop settings; failure warns in the UI without aborting the agent run |
 | `settingsLanguage` | `"en"` | `"en"` or `"zh"` — controls the `/open-tui` dialog language |
 | `cursorStyle` | `"block"` | `"block"`, `"bar"`, `"barBlink"`, `"underline"`, or `"underlineBlink"` (non-block styles require terminal cursor-shape support) |
@@ -80,6 +83,12 @@ It applies only to Linux Pi processes running under Niri with a user D-Bus sessi
 On Linux, Open TUI uses the Herdr pane's actual terminal cell dimensions to render inline images with the right proportions. This is on by default when `enabled` is `true` and Pi is running interactively in Herdr with Kitty graphics. It probes the terminal asynchronously with `python3`. If Python or pixel geometry is unavailable, Pi's native handling remains in use. Image files and model inputs are unchanged.
 
 Run `/image-geometry` to compare Pi's cell size with the Linux PTY's. To opt out, set `"herdrImageGeometry": false` in `open-tui.json` and run `/reload`. Disable any standalone `image-aspect` extension before loading this built-in fix to avoid running both.
+
+### System theme
+
+**Follow system theme** (`systemTheme.enabled`) is an opt-in under **Appearance → Theme** for Windows. While Pi is running, Open TUI polls the Windows app light/dark setting (`AppsUseLightTheme`) every 2 seconds and switches Pi's active theme between `systemTheme.lightTheme` and `systemTheme.darkTheme` when the OS appearance changes.
+
+The switch is applied in memory using the installed theme files, so Pi's own `theme` setting in `settings.json` is left untouched. `lightTheme` and `darkTheme` name themes available in Pi (built-in or custom); if a configured theme is unavailable, the current theme stays. Changing the names in `open-tui.json` takes effect after `/reload` or in a new session; the `/open-tui` toggle enables or disables the feature.
 
 ### Footer options
 
@@ -163,7 +172,7 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | 分页 | 分组 |
 | --- | --- |
 | 常规 | 总开关、界面、消息与工具、底栏、桌面 |
-| 外观 | 图标、输入框 |
+| 外观 | 图标、输入框、主题 |
 | 底栏 | 基础信息、Git、运行状态、用量、其他 |
 | 运行统计 | 启用运行统计（独立总开关）、统计项 |
 
@@ -187,6 +196,9 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | `copyButtons` | `true` | 全屏模式下在代码块、用户消息和非空输入草稿上显示 `[Copy]` 按钮 |
 | `codeBlockBackground` | `"auto"` | 使用 `selectedBg` 为 Markdown 代码块添加背景。`"auto"` 仅用于浅色 `niri-desktop`，`"on"` 用于所有主题，`"off"` 不添加背景。独立于 `copyButtons`，详见[渲染规则](./implementation.md#代码块背景) |
 | `herdrImageGeometry` | `true` | 修正 Linux/Herdr 中的内联图片比例*（仅支持 JSON 配置）* |
+| `systemTheme.enabled` | `false` | 跟随 Windows 应用深浅色模式切换 Pi 当前主题 |
+| `systemTheme.lightTheme` | `"light"` | 浅色模式使用的主题名*（仅支持 JSON 配置）* |
+| `systemTheme.darkTheme` | `"dark"` | 深色模式使用的主题名*（仅支持 JSON 配置）* |
 | `keepAwake` | `false` | 独立可选开关，仅适用于具有用户 D-Bus 会话的 Linux/Niri Pi 进程。使用 Python 3 与系统现有的 `libsystemd` 在 Agent 工作期间抑制自动空闲锁定和息屏，并在最终结算或关闭时释放；不写入底栏状态或修改桌面设置；失败时有 UI 则告警，Agent 仍可继续运行 |
 | `settingsLanguage` | `"en"` | `"en"` 或 `"zh"`，切换 `/open-tui` 界面的语言 |
 | `cursorStyle` | `"block"` | `"block"`、`"bar"`、`"barBlink"`、`"underline"` 或 `"underlineBlink"`（非块状样式需要终端支持光标形状控制） |
@@ -221,6 +233,12 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 在 Linux 上，Open TUI 会读取 Herdr 窗格的实际字符格尺寸，让内联图片按正确比例显示。只要 `enabled` 为 `true`，且 Pi 在 Herdr 中以交互模式使用 Kitty 图形协议，此功能就默认开启。探测通过 `python3` 异步执行；找不到 Python 或无法读取像素尺寸时，继续使用 Pi 原生处理。它不会修改图片文件或发送给模型的图片。
 
 运行 `/image-geometry` 可对照 Pi 与 Linux PTY 的字符格尺寸。若要关闭，在 `open-tui.json` 中设置 `"herdrImageGeometry": false`，再执行 `/reload`。如果之前加载了独立的 `image-aspect` 扩展，请先停用它，避免两份修正同时运行。
+
+### 跟随系统主题
+
+**跟随系统主题**（`systemTheme.enabled`）是 **外观 → 主题** 下的 Windows 可选开关。Pi 运行期间，Open TUI 每 2 秒读取一次 Windows 应用深浅色设置（`AppsUseLightTheme`），系统外观变化时在 `systemTheme.lightTheme` 与 `systemTheme.darkTheme` 之间切换 Pi 当前主题。
+
+切换通过已安装的主题文件在内存中完成，不会改动 Pi 自己在 `settings.json` 中的 `theme` 设置。`lightTheme` 与 `darkTheme` 填 Pi 中可用的主题名（内置或自定义主题）；配置的主题不可用时保持当前主题不变。修改 `open-tui.json` 中的主题名后需执行 `/reload` 或新开会话；设置窗口中的开关用于启用或关闭该功能。
 
 ### 底栏选项
 
@@ -298,6 +316,11 @@ The complete default configuration is shared by both language references. Set `s
   "copyButtons": true,
   "codeBlockBackground": "auto",
   "herdrImageGeometry": true,
+  "systemTheme": {
+    "enabled": false,
+    "lightTheme": "light",
+    "darkTheme": "dark"
+  },
   "keepAwake": false,
   "settingsLanguage": "en",
   "cursorStyle": "block",

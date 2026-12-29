@@ -69,11 +69,14 @@ pi -e npm:pi-open-tui
 | 底栏嵌入边框 | 常规 → 底栏 | 关闭 |
 | 保持唤醒（Niri） | 常规 → 桌面 | 关闭 |
 | 图标与光标样式 | 外观 | 自动图标、方块光标 |
+| 跟随系统主题（Windows） | 外观 → 主题 | 关闭 |
 | 底栏字段与运行统计 | 底栏 / 运行统计 | 支持逐项开关 |
 
 把**工具显示样式**切到**精简**或**极简**后，下方会出现子开关**包含扩展与 MCP 工具**；切回**原生**时该选项自动隐藏，但原有设置会被保留。完整的 JSON 默认值、全部字段说明及工具排除列表见[配置参考](./docs/configuration.md#简体中文)。
 
 在 Linux/Herdr 中，Open TUI 默认修正内联图片比例。诊断命令 `/image-geometry` 和关闭方法见 [Herdr 图片比例](./docs/configuration.md#herdr-图片比例)。
+
+在 Windows 上，**跟随系统主题**（外观 → 主题）会监听系统深浅色模式，并在 `open-tui.json` 配置的主题名（`systemTheme.lightTheme` / `systemTheme.darkTheme`，默认 `light` / `dark`）之间切换 Pi 当前主题。
 
 ## 核心特性
 

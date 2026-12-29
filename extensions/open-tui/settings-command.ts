@@ -48,6 +48,7 @@ const COPY = {
 			messages: "Messages & tools",
 			footer: "Footer",
 			desktop: "Desktop",
+			theme: "Theme",
 			icons: "Icons",
 			editor: "Editor",
 			location: "Basics",
@@ -65,6 +66,7 @@ const COPY = {
 			copyButtons: "Copy buttons (fullscreen)",
 			codeBlockBackground: "Code block background",
 			keepAwake: "Keep awake (Niri)",
+			systemTheme: "Follow system theme",
 			thinkingPeek: "Thinking peek",
 			toolView: "Tool style",
 			extensionTools: "Extension & MCP tools",
@@ -116,6 +118,7 @@ const COPY = {
 			messages: "消息与工具",
 			footer: "底栏",
 			desktop: "桌面",
+			theme: "主题",
 			icons: "图标",
 			editor: "输入框",
 			location: "基础信息",
@@ -133,6 +136,7 @@ const COPY = {
 			copyButtons: "复制按钮（全屏）",
 			codeBlockBackground: "代码块背景",
 			keepAwake: "保持唤醒（Niri）",
+			systemTheme: "跟随系统深浅色主题",
 			thinkingPeek: "思考预览",
 			toolView: "工具显示样式",
 			extensionTools: "包含扩展与 MCP 工具",
@@ -268,6 +272,7 @@ function buildFeaturesItems(config: OpenTuiConfig, copy: SettingsCopy): SettingG
 }
 
 function buildIconsItems(config: OpenTuiConfig, copy: SettingsCopy): SettingGroup[] {
+	const flag = (value: boolean) => value ? copy.values.on : copy.values.off;
 	return [
 		{
 			label: copy.sections.icons,
@@ -276,6 +281,10 @@ function buildIconsItems(config: OpenTuiConfig, copy: SettingsCopy): SettingGrou
 		{
 			label: copy.sections.editor,
 			items: [{ id: "cursorStyle", label: copy.labels.cursorStyle, currentValue: copy.values.cursorStyles[config.cursorStyle] }],
+		},
+		{
+			label: copy.sections.theme,
+			items: [{ id: "systemTheme", label: copy.labels.systemTheme, currentValue: flag(config.systemTheme.enabled) }],
 		},
 	];
 }
@@ -394,6 +403,9 @@ function handleSettingChange(
 		}
 	}
 	if (tab === "icons") {
+		if (itemId === "systemTheme") {
+			return { ...config, systemTheme: { ...config.systemTheme, enabled: !config.systemTheme.enabled } };
+		}
 		if (itemId === "mode") return cycleIconMode(config);
 		if (itemId === "cursorStyle") return cycleCursorStyle(config);
 	}

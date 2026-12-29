@@ -9,6 +9,7 @@ import { installHeader } from "./header.ts";
 import { emptyGitStatus } from "./git.ts";
 import { GitStatusRefresher } from "./git-refresh.ts";
 import { installHerdrImageGeometry, registerImageGeometryCommand } from "./image-geometry.ts";
+import { installSystemTheme } from "./system-theme.ts";
 import { installKeepAwake } from "./keep-awake/index.ts";
 import { readRuntimeInfo } from "./runtime.ts";
 import { SessionLifecycle } from "./session-lifecycle.ts";
@@ -73,6 +74,7 @@ export default function (pi: ExtensionAPI) {
 	let cleanupFooter: (() => void) | undefined;
 	let cleanupSpacing: (() => void) | undefined;
 	let cleanupImageGeometry: (() => void) | undefined;
+	let cleanupSystemTheme: (() => void) | undefined;
 	let editor: ReturnType<typeof installEditor> | undefined;
 	let copyButtons: ReturnType<typeof installCopyButtons> | undefined;
 	let toolGrouping: ToolGroupingHandle | undefined;
@@ -188,6 +190,9 @@ export default function (pi: ExtensionAPI) {
 			if (config.herdrImageGeometry) {
 				cleanupImageGeometry = installHerdrImageGeometry(ctx.ui, editor.getTui);
 			}
+			if (config.systemTheme.enabled) {
+				cleanupSystemTheme = installSystemTheme(ctx.ui, () => config.systemTheme);
+			}
 			active = true;
 			if (requestFooterRender) footerSegments.activate();
 		}
@@ -199,6 +204,8 @@ export default function (pi: ExtensionAPI) {
 		if (active) {
 			cleanupImageGeometry?.();
 			cleanupImageGeometry = undefined;
+			cleanupSystemTheme?.();
+			cleanupSystemTheme = undefined;
 			cleanupHeader?.();
 			cleanupFooter?.();
 			cleanupSpacing?.();
@@ -497,8 +504,16 @@ export default function (pi: ExtensionAPI) {
 					: `open-tui settings apply for this session but could not be saved. ${reason}`, "warning");
 			}
 			const keepAwakeChanged = config.keepAwake !== newConfig.keepAwake;
+			const systemThemeChanged = config.enabled !== newConfig.enabled
+				|| JSON.stringify(config.systemTheme) !== JSON.stringify(newConfig.systemTheme);
 			config = newConfig;
 			if (keepAwakeChanged && lastCtx) void syncKeepAwake(lastCtx);
+			if (systemThemeChanged && active && lastCtx) {
+				cleanupSystemTheme?.();
+				cleanupSystemTheme = newConfig.enabled && newConfig.systemTheme.enabled
+					? installSystemTheme(lastCtx.ui, () => config.systemTheme)
+					: undefined;
+			}
 			if (newConfig.thinkingPeek.lines === 0 || !newConfig.enabled) {
 				resetPeek();
 				clearPeekLabel(lastCtx);
