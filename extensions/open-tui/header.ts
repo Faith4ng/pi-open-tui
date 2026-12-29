@@ -4,9 +4,6 @@ import { findContainerContaining, isOneLineSpacer } from "./tui-spacing.ts";
 import {
 	center,
 	collectPiCommandNames,
-	formatCwd,
-	formatModelLabel,
-	formatThinkingLabel,
 	headerColumnWidths,
 	padRight,
 	pickSlashCommandTips,
@@ -65,12 +62,10 @@ function twoColumn(
 }
 
 export class OpenTuiHeader implements Component {
-	private readonly pi: ExtensionAPI;
 	private readonly ctx: ExtensionContext;
 	private readonly tipCommands: string[];
 
 	constructor(pi: ExtensionAPI, ctx: ExtensionContext, _tui: TUI) {
-		this.pi = pi;
 		this.ctx = ctx;
 		const pool = collectPiCommandNames(pi.getCommands());
 		this.tipCommands = pickSlashCommandTips(pool, {
@@ -83,22 +78,14 @@ export class OpenTuiHeader implements Component {
 		const theme = this.ctx.ui.theme;
 		const paint = (s: string) => theme.fg("accent", s);
 		const muted = (s: string) => theme.fg("muted", s);
-		const dim = (s: string) => theme.fg("dim", s);
 		const bold = (s: string) => theme.bold(s);
 
 		if (width < 24) return [truncateToWidth(paint(`Pi v${VERSION}`), width, "")];
 
 		const innerWidth = width - 2;
 		const { leftWidth, rightWidth, useTips } = headerColumnWidths(innerWidth);
-		const model = sanitizeTerminalText(formatModelLabel(this.ctx.model));
-		const effort = sanitizeTerminalText(formatThinkingLabel(this.pi.getThinkingLevel()));
-		const cwd = sanitizeTerminalText(formatCwd(this.ctx.cwd));
-
 		const leftLines = [
 			...HEADER_LOGO.map((line) => center(bold(theme.fg("success", line)), leftWidth)),
-			center(bold("Let's build something great"), leftWidth),
-			center(muted(`${model} · ${effort}`), leftWidth),
-			center(dim(cwd), leftWidth),
 		];
 
 		const tipDivider = paint("─".repeat(Math.max(8, Math.min(rightWidth, 22))));

@@ -994,18 +994,12 @@ test("keeps the static block Pi logo shape, spacing, and theme coloring", () => 
 	}
 });
 
-test("sanitizes header cwd, model, and command names in raw rendered output", (t) => {
-	preserveEnvironment(t, ["HOME", "USERPROFILE"]);
-	delete process.env.HOME;
-	delete process.env.USERPROFILE;
+test("sanitizes header command names in raw rendered output", () => {
 	const header = new OpenTuiHeader(
 		{
 			getCommands: () => [],
-			getThinkingLevel: () => "high",
 		} as unknown as ExtensionAPI,
 		{
-			cwd: "/tmp/my  proj/\x1b]52;c;Y2xpcA==\x07\x9b2A",
-			model: { provider: "openai\x9b2A", id: "gpt-5\x1bP+q544e\x1b\\" },
 			ui: {
 				theme: {
 					fg: (_color: string, text: string) => text,
@@ -1021,9 +1015,6 @@ test("sanitizes header cwd, model, and command names in raw rendered output", (t
 	for (const line of lines) assert.doesNotMatch(line, /[\x00-\x1f\x7f-\x9f\uFFF9-\uFFFB]|CMD/);
 	const raw = lines.join("\n");
 	for (const command of ["/deploy", "/lint", "/check"]) assert.ok(raw.includes(command), raw);
-	assert.ok(raw.includes("openai/gpt-5"), `model missing from header:\n${raw}`);
-	assert.ok(raw.includes("/tmp/my  proj/"), `cwd spaces or text missing from header:\n${raw}`);
-	assert.ok(!raw.includes("Y2xpcA=="), `OSC payload leaked in header:\n${raw}`);
 });
 
 test("removes the extra blank row above the installed header and restores it on cleanup", () => {
