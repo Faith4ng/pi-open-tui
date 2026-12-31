@@ -70,6 +70,8 @@ export interface SystemThemeConfig {
 	darkTheme: string;
 }
 
+export const DEFAULT_WEZTERM_CELL_SIZE_FILE = "~/.config/system-theme/wezterm-cell-size.txt";
+
 export interface OpenTuiConfig {
 	enabled: boolean;
 	/** Override Pi's header with the open-tui header. When false, the header slot is left to Pi or another extension. */
@@ -79,8 +81,10 @@ export interface OpenTuiConfig {
 	copyButtons: boolean;
 	/** Markdown code shading, independent of Copy buttons. Auto keeps the light niri-desktop look. */
 	codeBlockBackground: CodeBlockBackground;
-	/** Use the PTY's actual cell dimensions for inline images in Linux/Herdr. */
+	/** Use the terminal's actual cell dimensions for inline images in Herdr (Linux PTY or Windows WezTerm cell-size file). */
 	herdrImageGeometry: boolean;
+	/** File written by WezTerm with the cell pixel size, used by the Windows/Herdr image geometry fix. Supports `~`. */
+	weztermCellSizeFile: string;
 	/** Follow the OS light/dark appearance and switch Pi's active theme in memory. */
 	systemTheme: SystemThemeConfig;
 	/** Independent Linux/Niri opt-in that suppresses automatic idle lock and screen blanking while the agent works. */
@@ -104,6 +108,7 @@ export const DEFAULT_CONFIG: OpenTuiConfig = {
 	copyButtons: true,
 	codeBlockBackground: "auto",
 	herdrImageGeometry: true,
+	weztermCellSizeFile: DEFAULT_WEZTERM_CELL_SIZE_FILE,
 	systemTheme: {
 		enabled: false,
 		lightTheme: "light",
@@ -268,6 +273,11 @@ export function loadConfig(notify?: (msg: string, level: "warning" | "info") => 
 			}
 			if (typeof config.herdrImageGeometry !== "boolean") {
 				config.herdrImageGeometry = DEFAULT_CONFIG.herdrImageGeometry;
+			}
+			if (typeof config.weztermCellSizeFile !== "string" || !config.weztermCellSizeFile.trim()) {
+				config.weztermCellSizeFile = DEFAULT_CONFIG.weztermCellSizeFile;
+			} else {
+				config.weztermCellSizeFile = config.weztermCellSizeFile.trim();
 			}
 			if (typeof config.systemTheme !== "object" || config.systemTheme === null || Array.isArray(config.systemTheme)) {
 				config.systemTheme = structuredClone(DEFAULT_CONFIG.systemTheme);

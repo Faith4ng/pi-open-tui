@@ -45,7 +45,8 @@ A few behaviors worth noting:
 | `inlineFooter` | `false` | Moves the two main footer rows into a compatible editor's borders (extension status rows stay separate unless `footerSegments.extensionStatusesInMainRow` is enabled) |
 | `copyButtons` | `true` | Shows `[Copy]` buttons on code blocks, user messages, and nonempty input drafts in fullscreen mode |
 | `codeBlockBackground` | `"auto"` | Shade Markdown code blocks with `selectedBg`: `"auto"` only for light `niri-desktop`, `"on"` for all themes, `"off"` for none. Independent of `copyButtons`; see [rendering details](./implementation.md#code-block-background) |
-| `herdrImageGeometry` | `true` | Corrects inline image proportions in Herdr on Linux *(JSON-only)* |
+| `herdrImageGeometry` | `true` | Corrects inline image proportions in Herdr on Linux (PTY probe) and Windows (WezTerm cell-size file) *(JSON-only)* |
+| `weztermCellSizeFile` | `"~/.config/system-theme/wezterm-cell-size.txt"` | File written by WezTerm with the cell width and height in pixels for Windows/Herdr. A leading `~` is expanded to the home directory *(JSON-only)* |
 | `systemTheme.enabled` | `false` | Follow the Windows app light/dark mode and switch Pi's active theme |
 | `systemTheme.lightTheme` | `"light"` | Theme name to use in light mode *(JSON-only)* |
 | `systemTheme.darkTheme` | `"dark"` | Theme name to use in dark mode *(JSON-only)* |
@@ -80,9 +81,12 @@ It applies only to Linux Pi processes running under Niri with a user D-Bus sessi
 
 ### Herdr image geometry
 
-On Linux, Open TUI uses the Herdr pane's actual terminal cell dimensions to render inline images with the right proportions. This is on by default when `enabled` is `true` and Pi is running interactively in Herdr with Kitty graphics. It probes the terminal asynchronously with `python3`. If Python or pixel geometry is unavailable, Pi's native handling remains in use. Image files and model inputs are unchanged.
+Open TUI uses the Herdr pane's actual terminal cell dimensions to render inline images with the right proportions. This is on by default when `enabled` is `true` and Pi is running interactively in Herdr with Kitty graphics. If pixel geometry is unavailable, Pi's native handling remains in use. Image files and model inputs are unchanged.
 
-Run `/image-geometry` to compare Pi's cell size with the Linux PTY's. To opt out, set `"herdrImageGeometry": false` in `open-tui.json` and run `/reload`. Disable any standalone `image-aspect` extension before loading this built-in fix to avoid running both.
+- **Linux**: probes the PTY asynchronously with `python3`.
+- **Windows**: reads the cell pixel size from a file written by WezTerm, by default `~/.config/system-theme/wezterm-cell-size.txt`. The file contains two integers: cell width and height in pixels (for example `19 43`). Set `weztermCellSizeFile` in `open-tui.json` to use another path; a leading `~` expands to the home directory. Open TUI polls the file for changes and applies updates automatically, so the WezTerm configuration must rewrite it when the font, DPI, or pane size changes.
+
+Run `/image-geometry` to compare Pi's cell size with the Linux PTY's or the Windows WezTerm file's. To opt out, set `"herdrImageGeometry": false` in `open-tui.json` and run `/reload`. Disable any standalone `image-aspect` extension before loading this built-in fix to avoid running both.
 
 ### System theme
 
@@ -195,7 +199,8 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 | `inlineFooter` | `false` | 将两条主底栏嵌入兼容输入框的上下边框（除非同时开启 `footerSegments.extensionStatusesInMainRow`，否则扩展状态行仍独立显示） |
 | `copyButtons` | `true` | 全屏模式下在代码块、用户消息和非空输入草稿上显示 `[Copy]` 按钮 |
 | `codeBlockBackground` | `"auto"` | 使用 `selectedBg` 为 Markdown 代码块添加背景。`"auto"` 仅用于浅色 `niri-desktop`，`"on"` 用于所有主题，`"off"` 不添加背景。独立于 `copyButtons`，详见[渲染规则](./implementation.md#代码块背景) |
-| `herdrImageGeometry` | `true` | 修正 Linux/Herdr 中的内联图片比例*（仅支持 JSON 配置）* |
+| `herdrImageGeometry` | `true` | 修正 Herdr 中的内联图片比例：Linux 通过 PTY 探测，Windows 通过 WezTerm 字符格尺寸文件*（仅支持 JSON 配置）* |
+| `weztermCellSizeFile` | `"~/.config/system-theme/wezterm-cell-size.txt"` | Windows/Herdr 下由 WezTerm 写入字符格像素宽高的文件路径，开头的 `~` 会展开为主目录*（仅支持 JSON 配置）* |
 | `systemTheme.enabled` | `false` | 跟随 Windows 应用深浅色模式切换 Pi 当前主题 |
 | `systemTheme.lightTheme` | `"light"` | 浅色模式使用的主题名*（仅支持 JSON 配置）* |
 | `systemTheme.darkTheme` | `"dark"` | 深色模式使用的主题名*（仅支持 JSON 配置）* |
@@ -230,9 +235,12 @@ If wide Nerd Font glyphs overlap the text immediately after them, enable **Foote
 
 ### Herdr 图片比例
 
-在 Linux 上，Open TUI 会读取 Herdr 窗格的实际字符格尺寸，让内联图片按正确比例显示。只要 `enabled` 为 `true`，且 Pi 在 Herdr 中以交互模式使用 Kitty 图形协议，此功能就默认开启。探测通过 `python3` 异步执行；找不到 Python 或无法读取像素尺寸时，继续使用 Pi 原生处理。它不会修改图片文件或发送给模型的图片。
+Open TUI 会读取 Herdr 窗格的实际字符格尺寸，让内联图片按正确比例显示。只要 `enabled` 为 `true`，且 Pi 在 Herdr 中以交互模式使用 Kitty 图形协议，此功能就默认开启。无法读取像素尺寸时，继续使用 Pi 原生处理。它不会修改图片文件或发送给模型的图片。
 
-运行 `/image-geometry` 可对照 Pi 与 Linux PTY 的字符格尺寸。若要关闭，在 `open-tui.json` 中设置 `"herdrImageGeometry": false`，再执行 `/reload`。如果之前加载了独立的 `image-aspect` 扩展，请先停用它，避免两份修正同时运行。
+- **Linux**：通过 `python3` 异步探测 PTY。
+- **Windows**：读取 WezTerm 写出的字符格像素尺寸文件，默认路径为 `~/.config/system-theme/wezterm-cell-size.txt`。文件内容为两个整数：字符格宽度与高度（像素），例如 `19 43`。可在 `open-tui.json` 中通过 `weztermCellSizeFile` 改用其他路径，开头的 `~` 会展开为主目录。Open TUI 会轮询该文件并自动应用变化，因此 WezTerm 配置需要在字体、DPI 或窗格尺寸变化时重写此文件。
+
+运行 `/image-geometry` 可对照 Pi 与 Linux PTY 或 Windows WezTerm 文件的字符格尺寸。若要关闭，在 `open-tui.json` 中设置 `"herdrImageGeometry": false`，再执行 `/reload`。如果之前加载了独立的 `image-aspect` 扩展，请先停用它，避免两份修正同时运行。
 
 ### 跟随系统主题
 
@@ -316,6 +324,7 @@ The complete default configuration is shared by both language references. Set `s
   "copyButtons": true,
   "codeBlockBackground": "auto",
   "herdrImageGeometry": true,
+  "weztermCellSizeFile": "~/.config/system-theme/wezterm-cell-size.txt",
   "systemTheme": {
     "enabled": false,
     "lightTheme": "light",

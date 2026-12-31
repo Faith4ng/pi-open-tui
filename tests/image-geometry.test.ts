@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { CellDimensions } from "@earendil-works/pi-tui";
-import { installHerdrImageGeometry, parsePtyCellDimensions } from "../extensions/open-tui/image-geometry.ts";
+import {
+	createCellFileRuntime,
+	installHerdrImageGeometry,
+	parseCellSizeFile,
+	parsePtyCellDimensions,
+	resolveCellSizeFile,
+} from "../extensions/open-tui/image-geometry.ts";
 
 const FALLBACK = { widthPx: 9, heightPx: 18 };
 const HERDR = { widthPx: 14, heightPx: 32 };
@@ -82,6 +89,52 @@ test("parses PTY pixels per cell and rejects unavailable or invalid geometry", (
 		"30 80 800", "30 80 800 600 extra", "30 80 -800 600", "30.5 80 800 600", "1 1 1025 1"]) {
 		assert.equal(parsePtyCellDimensions(value), undefined, value);
 	}
+});
+
+test("parses WezTerm cell-size files and resolves home paths", () => {
+	assert.deepEqual(parseCellSizeFile("19 43\n"), { widthPx: 19, heightPx: 43 });
+	assert.deepEqual(parseCellSizeFile("  8 16  "), { widthPx: 8, heightPx: 16 });
+	for (const value of ["", "0 43", "19 0", "19", "19 43 extra", "19.5 43", "-19 43", "1 1025"]) {
+		assert.equal(parseCellSizeFile(value), undefined, value);
+	}
+	assert.equal(resolveCellSizeFile("~", "/home/u"), "/home/u");
+	assert.equal(resolveCellSizeFile("~/cells.txt", "/home/u"), join("/home/u", "cells.txt"));
+	assert.equal(resolveCellSizeFile("~\\cells.txt", "/home/u"), join("/home/u", "cells.txt"));
+	assert.equal(resolveCellSizeFile(" /tmp/cells.txt ", "/home/u"), "/tmp/cells.txt");
+});
+
+test("file runtime probes the cell-size file, polls changes, and forwards terminal resizes", async (t) => {
+	t.mock.timers.enable({ apis: ["setInterval"] });
+	let text: string | undefined = "19 43";
+	let terminalResize: (() => void) | undefined;
+	let resizes = 0;
+	const runtime = createCellFileRuntime("~/cells.txt", {
+		supported: () => true,
+		readText: () => text,
+		watchTerminalResize(listener) {
+			terminalResize = listener;
+			return () => { terminalResize = undefined; };
+		},
+		pollIntervalMs: 3000,
+	});
+	assert.equal(runtime.supported(), true);
+	const cleanupResize = runtime.watchResize(() => { resizes++; });
+	assert.deepEqual(await runtime.probe(new AbortController().signal), { widthPx: 19, heightPx: 43 });
+	t.mock.timers.tick(3000);
+	assert.equal(resizes, 0, "unchanged file does not notify");
+	text = "20 44";
+	t.mock.timers.tick(3000);
+	assert.equal(resizes, 1, "changed file notifies");
+	text = undefined;
+	t.mock.timers.tick(3000);
+	assert.equal(resizes, 2, "deleted file notifies");
+	assert.equal(await runtime.probe(new AbortController().signal), undefined);
+	terminalResize?.();
+	assert.equal(resizes, 3, "terminal resize notifies");
+	cleanupResize();
+	assert.equal(terminalResize, undefined);
+	t.mock.timers.tick(3000);
+	assert.equal(resizes, 3, "cleanup stops polling");
 });
 
 test("unsupported terminals never subscribe or probe", () => {

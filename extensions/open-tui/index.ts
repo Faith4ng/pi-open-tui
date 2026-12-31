@@ -8,7 +8,7 @@ import { createFooterSegments } from "./footer-segments.ts";
 import { installHeader } from "./header.ts";
 import { emptyGitStatus } from "./git.ts";
 import { GitStatusRefresher } from "./git-refresh.ts";
-import { installHerdrImageGeometry, registerImageGeometryCommand } from "./image-geometry.ts";
+import { createGeometryRuntime, installHerdrImageGeometry, registerImageGeometryCommand } from "./image-geometry.ts";
 import { installSystemTheme } from "./system-theme.ts";
 import { installKeepAwake } from "./keep-awake/index.ts";
 import { readRuntimeInfo } from "./runtime.ts";
@@ -188,7 +188,11 @@ export default function (pi: ExtensionAPI) {
 				getToolsExpanded: () => lastCtx?.ui.getToolsExpanded() ?? false,
 			});
 			if (config.herdrImageGeometry) {
-				cleanupImageGeometry = installHerdrImageGeometry(ctx.ui, editor.getTui);
+				cleanupImageGeometry = installHerdrImageGeometry(
+					ctx.ui,
+					editor.getTui,
+					createGeometryRuntime(config.weztermCellSizeFile),
+				);
 			}
 			if (config.systemTheme.enabled) {
 				cleanupSystemTheme = installSystemTheme(ctx.ui, () => config.systemTheme);
@@ -474,7 +478,7 @@ export default function (pi: ExtensionAPI) {
 	);
 
 	pi.registerMarkdownTransformer(markCopyScope);
-	registerImageGeometryCommand(pi);
+	registerImageGeometryCommand(pi, () => config.weztermCellSizeFile);
 
 	registerSettingsCommand(pi, {
 		getConfig: () => config,

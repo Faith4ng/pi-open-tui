@@ -5,7 +5,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { createEventBus, type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type Component, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
-import { CURSOR_STYLES, DEFAULT_CONFIG, loadConfig, saveConfig, type OpenTuiConfig } from "../extensions/open-tui/config.ts";
+import {
+	CURSOR_STYLES,
+	DEFAULT_CONFIG,
+	DEFAULT_WEZTERM_CELL_SIZE_FILE,
+	loadConfig,
+	saveConfig,
+	type OpenTuiConfig,
+} from "../extensions/open-tui/config.ts";
 import { installEditor } from "../extensions/open-tui/editor.ts";
 import openTui, { getPendingUiChange } from "../extensions/open-tui/index.ts";
 import { registerSettingsCommand } from "../extensions/open-tui/settings-command.ts";
@@ -811,6 +818,22 @@ test("defaults keep awake off and accepts only booleans", (t) => {
 	assert.equal(loaded.header, false);
 	writeFileSync(path, JSON.stringify({ keepAwake: false }), "utf8");
 	assert.equal(loadConfig().keepAwake, false);
+});
+
+test("defaults the WezTerm cell-size file path and accepts trimmed strings", (t) => {
+	const agentDir = temporaryDirectory(t, "open-tui-wezterm-cell-size-config-");
+	preserveEnvironment(t, ["PI_CODING_AGENT_DIR"]);
+	process.env.PI_CODING_AGENT_DIR = agentDir;
+	const path = join(agentDir, "open-tui.json");
+
+	writeFileSync(path, "{}", "utf8");
+	assert.equal(loadConfig().weztermCellSizeFile, DEFAULT_WEZTERM_CELL_SIZE_FILE);
+	for (const value of [null, 1, "", "   ", [], {}]) {
+		writeFileSync(path, JSON.stringify({ weztermCellSizeFile: value }), "utf8");
+		assert.equal(loadConfig().weztermCellSizeFile, DEFAULT_WEZTERM_CELL_SIZE_FILE, JSON.stringify(value));
+	}
+	writeFileSync(path, JSON.stringify({ weztermCellSizeFile: "  /tmp/cells.txt  " }), "utf8");
+	assert.equal(loadConfig().weztermCellSizeFile, "/tmp/cells.txt");
 });
 
 test("defaults Herdr image geometry on unless explicitly disabled", (t) => {

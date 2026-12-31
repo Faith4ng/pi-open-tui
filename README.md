@@ -74,7 +74,7 @@ Settings are saved to `open-tui.json` in Pi's agent directory (`~/.pi/agent` by 
 
 Switching **Tool style** to **Compact** or **Minimal** reveals **Extension & MCP tools** underneath it; switching back to **Native** hides the child toggle without forgetting its saved value. For the full JSON schema, defaults, and tool exclusions, see the [configuration reference](./docs/configuration.md#english).
 
-In Herdr on Linux, Open TUI corrects inline image proportions by default. See [Herdr image geometry](./docs/configuration.md#herdr-image-geometry) for the `/image-geometry` diagnostic and the JSON opt-out.
+In Herdr, Open TUI corrects inline image proportions by default on Linux (PTY probe) and on Windows (via WezTerm's cell-size file, configurable with `weztermCellSizeFile`). See [Herdr image geometry](./docs/configuration.md#herdr-image-geometry) for the `/image-geometry` diagnostic and the JSON opt-out.
 
 On Windows, **Follow system theme** (Appearance → Theme) watches the system light/dark mode and switches Pi's active theme between the theme names configured in `open-tui.json` (`systemTheme.lightTheme` / `systemTheme.darkTheme`, default `light` / `dark`).
 
